@@ -1,0 +1,18 @@
+{
+  "admin": ["*"],
+  "project_owner": [
+    "project:view", "project:update", "project:delete",
+    "project:add_member", "project:remove_member",
+    "task:create", "task:view", "task:update", "task:delete"
+  ],
+  "project_member": [
+    "project:view",
+    "task:create", "task:view"
+  ],
+  "task_creator": [
+    "task:update", "task:delete"
+  ],
+  "task_assignee": [
+    "task:update"
+  ]
+}
