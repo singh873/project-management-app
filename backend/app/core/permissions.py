@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from fastapi import HTTPException, status
 
-POLICY_FILE = Path(__file__).parent / "policies.json"
+POLICY_FILE = Path(__file__).parent.parent / "pbac" / "policies.json"
 POLICIES = json.loads(POLICY_FILE.read_text())
 
 def get_user_roles(user, project=None, task=None):
