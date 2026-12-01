@@ -14,10 +14,15 @@ security = HTTPBearer()
 # Logout kiye hue tokens ko store karne ke liye simple set
 token_blacklist = set()
 
+MAX_PASSWORD_BYTES = 72  # bcrypt limit
+
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
+    # bcrypt raises an error above this length, and no stored password can match
+    if len(plain_password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        return False
     return pwd_context.verify(plain_password, hashed_password)
 
 def create_access_token(data: dict) -> str:

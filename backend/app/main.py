@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from sqlalchemy import inspect, text
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.database import engine, Base, SessionLocal
 from app.core.security import hash_password
@@ -6,6 +7,11 @@ from app.models.models import User
 from app.api import routes
 
 Base.metadata.create_all(bind=engine)
+
+# create_all does not alter existing tables, so add users.role to databases made before it existed
+if "role" not in [c["name"] for c in inspect(engine).get_columns("users")]:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'member'"))
 
 with SessionLocal() as db:
     if not db.query(User).filter(User.email == "admin@example.com").first():

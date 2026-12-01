@@ -22,6 +22,8 @@ class User(Base):
     name = Column(String(100), nullable=False)
     email = Column(String(150), unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
+    # Job title only. Permissions come from policies.json, never from this field.
+    role = Column(String(20), default="member", server_default="member", nullable=False)
     created_at = Column(DateTime, default=get_utc_now)
 
 
@@ -38,7 +40,7 @@ class Project(Base):
     # Relationships using backref
     owner = relationship("User", backref="owned_projects")
     members = relationship("User", secondary=project_members, backref="projects")
-    tasks = relationship("Task", backref="project")
+    tasks = relationship("Task", backref="project", cascade="all, delete-orphan")
 
 
 class Task(Base):

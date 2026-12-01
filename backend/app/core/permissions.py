@@ -21,10 +21,15 @@ def get_user_roles(user, project=None, task=None):
             roles.append("task_assignee")
     return roles
 
-def check_permission(user, action: str, project=None, task=None):
+def has_permission(user, action: str, project=None, task=None) -> bool:
     roles = get_user_roles(user, project, task)
     for role in roles:
         allowed = POLICIES.get(role, [])
         if "*" in allowed or action in allowed:
             return True
+    return False
+
+def check_permission(user, action: str, project=None, task=None):
+    if has_permission(user, action, project, task):
+        return True
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")

@@ -1,0 +1,22 @@
+/* Register page only. Theme colors and shared controls are in App.css. */
+.register-page {
+  display: grid;
+  place-items: center;
+}
+
+.register-page .register-card {
+  width: min(400px, 100%);
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.register-page .register-card h1 { font-size: 24px; }
+.register-page .register-intro { margin: 6px 0 20px; color: var(--ink-muted); }
+
+.register-page input:focus,
+.register-page select:focus { border-color: var(--primary); outline: 1px solid var(--primary); outline-offset: 0; }
+
+.register-page .register-switch { margin-top: 18px; color: var(--ink-muted); text-align: center; }
+.register-page .register-switch a { color: var(--primary-text); }
