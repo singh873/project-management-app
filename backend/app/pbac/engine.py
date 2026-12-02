@@ -4,25 +4,24 @@ Routes call authorize(user, action, resource) and never check ownership or membe
 themselves. The rules live in policies.json and are built from the conditions in conditions.py.
 """
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
+from app.core.exceptions import ForbiddenError
 from app.models.models import Project
 from app.pbac.conditions import CONDITIONS
 
 POLICY_FILE = Path(__file__).with_name("policies.json")
+logger = logging.getLogger("app.pbac")
 
 # Actions returned to the client as "allowed_actions", so the UI can hide what it may not do
 PROJECT_ACTIONS = ("project:update", "project:delete", "project:add_member", "project:remove_member", "task:create")
 TASK_ACTIONS = ("task:update", "task:delete", "task:complete")
 
 
-class AuthorizationError(Exception):
+class AuthorizationError(ForbiddenError):
     """Raised when a policy denies an action. main.py turns it into a 403 response."""
-
-    def __init__(self, message: str):
-        super().__init__(message)
-        self.message = message
 
 
 def _validate(rule, action):
@@ -81,6 +80,7 @@ def is_allowed(user, action: str, resource=None) -> bool:
 
 def authorize(user, action: str, resource=None) -> None:
     if not is_allowed(user, action, resource):
+        logger.info("Denied %s for user %s", action, getattr(user, "id", None))
         policy = CONFIG["policies"].get(action, {})
         raise AuthorizationError(policy.get("deny_message", "Permission denied"))
 

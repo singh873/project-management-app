@@ -1,0 +1,83 @@
+from typing import List
+
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import BadRequestError, NotFoundError
+from app.models.models import Project, User
+from app.pbac.engine import authorize, is_allowed
+from app.schemas.project import ProjectCreate, ProjectUpdate
+
+
+def get_project(db: Session, project_id: int) -> Project:
+    project = db.get(Project, project_id)
+    if project is None:
+        raise NotFoundError("Project not found")
+    return project
+
+
+def create_project(db: Session, user: User, data: ProjectCreate) -> Project:
+    authorize(user, "project:create")
+    project = Project(name=data.name, description=data.description, owner_id=user.id)
+    project.members.append(user)  # the owner is always a member
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    return project
+
+
+def list_projects(db: Session, user: User) -> List[Project]:
+    return [p for p in db.query(Project).order_by(Project.id).all() if is_allowed(user, "project:view", p)]
+
+
+def view_project(db: Session, user: User, project_id: int) -> Project:
+    project = get_project(db, project_id)
+    authorize(user, "project:view", project)
+    return project
+
+
+def update_project(db: Session, user: User, project_id: int, data: ProjectUpdate) -> Project:
+    project = get_project(db, project_id)
+    authorize(user, "project:update", project)
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(project, field, value)
+    db.commit()
+    db.refresh(project)
+    return project
+
+
+def delete_project(db: Session, user: User, project_id: int) -> None:
+    project = get_project(db, project_id)
+    authorize(user, "project:delete", project)
+    db.delete(project)  # its tasks are deleted too (cascade)
+    db.commit()
+
+
+def list_members(db: Session, user: User, project_id: int) -> List[User]:
+    return view_project(db, user, project_id).members
+
+
+def add_member(db: Session, user: User, project_id: int, user_id: int) -> None:
+    project = get_project(db, project_id)
+    authorize(user, "project:add_member", project)  # before the lookup, so non-owners cannot probe user ids
+    member = db.get(User, user_id)
+    if member is None:
+        raise NotFoundError("User not found")
+    if member not in project.members:
+        project.members.append(member)
+        db.commit()
+
+
+def remove_member(db: Session, user: User, project_id: int, user_id: int) -> None:
+    project = get_project(db, project_id)
+    authorize(user, "project:remove_member", project)
+    if user_id == project.owner_id:
+        raise BadRequestError("The project owner cannot be removed")
+    member = next((m for m in project.members if m.id == user_id), None)
+    if member is None:
+        raise NotFoundError("User is not a member of this project")
+    # Assignees must be members, so this user's tasks in the project become unassigned
+    for task in project.tasks:
+        if task.assignee_id == user_id:
+            task.assignee_id = None
+    project.members.remove(member)
+    db.commit()
