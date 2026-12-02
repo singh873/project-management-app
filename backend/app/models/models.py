@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Table, Text, func
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -10,6 +10,7 @@ from app.core.database import Base
 
 TASK_STATUSES = ("Todo", "In Progress", "Completed")
 TASK_PRIORITIES = ("Low", "Medium", "High")
+ISSUE_TYPES = ("Task", "Bug", "Story")
 
 
 def get_utc_now():
@@ -41,6 +42,10 @@ class User(Base):
     role = Column(String(20), default="member", server_default="member", nullable=False)
 
 
+# One account per email, whatever the letter case
+Index("ix_users_email_lower", func.lower(User.email), unique=True)
+
+
 class Project(Base):
     __tablename__ = "projects"
 
@@ -61,12 +66,13 @@ class Task(Base):
     __table_args__ = (
         CheckConstraint(_in("status", TASK_STATUSES), name="ck_tasks_status"),
         CheckConstraint(_in("priority", TASK_PRIORITIES), name="ck_tasks_priority"),
+        CheckConstraint(_in("issue_type", ISSUE_TYPES), name="ck_tasks_issue_type"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String(200), nullable=False)
     description = Column(Text, nullable=True)
-    issue_type = Column(String(20), default="Task", nullable=False)   # Task, Bug, Story
+    issue_type = Column(String(20), default="Task", nullable=False)
     status = Column(String(20), default="Todo", nullable=False, index=True)
     priority = Column(String(20), default="Medium", nullable=False, index=True)
     due_date = Column(DateTime, nullable=True)

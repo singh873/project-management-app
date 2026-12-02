@@ -2,20 +2,20 @@ from typing import Annotated, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-from app.schemas.common import NonBlank, UtcDateTime
+from app.schemas.common import LongText, NonBlank, UtcDateTime
 
 ProjectName = NonBlank(150)
 
 
 class ProjectCreate(BaseModel):
     name: ProjectName
-    description: Optional[str] = ""
+    description: Optional[LongText] = ""
 
 
 # In the update schemas, "X = None" means the field may be omitted but not sent as null
 class ProjectUpdate(BaseModel):
     name: ProjectName = None
-    description: Optional[str] = None
+    description: Optional[LongText] = None
 
 
 class ProjectResponse(BaseModel):

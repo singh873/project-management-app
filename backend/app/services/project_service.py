@@ -62,7 +62,7 @@ def add_member(db: Session, user: User, project_id: int, user_id: Optional[int] 
     project = get_project(db, project_id)
     authorize(user, "project:add_member", project)  # before the lookup, so non-owners cannot probe accounts
     if email is not None:
-        member = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+        member = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()  # same rule as auth_service.find_by_email
         if member is None:
             raise NotFoundError(f"No user found with email {email}")
     else:

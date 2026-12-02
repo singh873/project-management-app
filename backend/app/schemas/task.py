@@ -4,19 +4,20 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.common import NonBlank, UtcDateTime
+from app.schemas.common import LongText, NonBlank, UtcDateTime
 
 TaskStatus = Literal["Todo", "In Progress", "Completed"]
 TaskPriority = Literal["Low", "Medium", "High"]
+IssueType = Literal["Task", "Bug", "Story"]
 TaskTitle = NonBlank(200)
 
 
 class TaskCreate(BaseModel):
     title: TaskTitle
-    description: Optional[str] = ""
+    description: Optional[LongText] = ""
     status: TaskStatus = "Todo"
     priority: TaskPriority = "Medium"
-    issue_type: Optional[str] = "Task"
+    issue_type: IssueType = "Task"
     due_date: Optional[date] = None
     assignee_id: Optional[int] = None
 
@@ -24,10 +25,10 @@ class TaskCreate(BaseModel):
 # In the update schemas, "X = None" means the field may be omitted but not sent as null
 class TaskUpdate(BaseModel):
     title: TaskTitle = None
-    description: Optional[str] = None
+    description: Optional[LongText] = None
     status: TaskStatus = None
     priority: TaskPriority = None
-    issue_type: str = None
+    issue_type: IssueType = None
     due_date: Optional[date] = None
     assignee_id: Optional[int] = None
 

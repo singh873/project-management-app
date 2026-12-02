@@ -70,7 +70,7 @@ export default function Register() {
             <FieldError id="register-email" message={errors.email} />
           </label>
           <label>
-            Password
+            Password <span className="muted">(at least 8 characters)</span>
             <input {...fieldProps("register-password", errors.password)} type="password" autoComplete="new-password" value={password} onChange={update(setPassword, "password")} />
             <FieldError id="register-password" message={errors.password} />
           </label>

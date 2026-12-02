@@ -18,6 +18,9 @@ def NonBlank(max_length: int):
 # SQLite stores datetimes without a timezone. They are saved in UTC, so mark them as UTC in responses.
 UtcDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
 
+# Long free text (descriptions)
+LongText = Annotated[str, StringConstraints(max_length=5000)]
+
 T = TypeVar("T")
 
 

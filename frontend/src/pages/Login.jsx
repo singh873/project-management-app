@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import api from "../api";
 import FieldError from "../components/FieldError";
 import { Button } from "../components/Spinner";
@@ -15,6 +15,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
+  const expired = useSearchParams()[0].get("expired") === "1";
 
   const update = (setter, field) => (e) => {
     setter(e.target.value);
@@ -46,6 +47,7 @@ export default function Login() {
         <p className="login-intro">
           Log in to manage your projects, track tasks on the board and stay in sync with your team.
         </p>
+        {expired && !error && <div className="banner banner-info" role="status">Your session has expired. Please log in again.</div>}
         {error && <div className="banner banner-error" role="alert">{error}</div>}
         <form className="form" onSubmit={handleSubmit} noValidate>
           <label>

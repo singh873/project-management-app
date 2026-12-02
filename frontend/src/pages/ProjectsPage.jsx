@@ -14,7 +14,7 @@ import { formatDateTime } from "../utils/dates";
 import formatError from "../utils/formatError";
 import matches from "../utils/matches";
 import can from "../utils/permissions";
-import { collectErrors, fieldProps, maxLength, required } from "../utils/validation";
+import { collectErrors, description as checkDescription, fieldProps, maxLength, required } from "../utils/validation";
 import "../style/Projects.css";
 
 export default function ProjectsPage() {
@@ -33,7 +33,7 @@ export default function ProjectsPage() {
   const createProject = async (e) => {
     e.preventDefault();
     if (creating) return;
-    const found = collectErrors({ name: required(name, "Project name") || maxLength(name, 150, "Project name") });
+    const found = collectErrors({ name: required(name, "Project name") || maxLength(name, 150, "Project name"), description: checkDescription(description) });
     setErrors(found);
     if (Object.keys(found).length) return;
     setCreating(true);
@@ -96,12 +96,16 @@ export default function ProjectsPage() {
           />
           <FieldError id="new-project-name" message={errors.name} />
         </div>
-        <input
-          placeholder="Description (optional)"
-          aria-label="New project description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
+        <div className="field-stack">
+          <input
+            {...fieldProps("new-project-description", errors.description)}
+            placeholder="Description (optional)"
+            aria-label="New project description"
+            value={description}
+            onChange={(e) => { setDescription(e.target.value); setErrors({}); }}
+          />
+          <FieldError id="new-project-description" message={errors.description} />
+        </div>
         <Button type="submit" className="btn btn-primary" loading={creating}>Create project</Button>
       </form>
 

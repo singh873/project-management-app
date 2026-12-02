@@ -1,7 +1,7 @@
 import { useState } from "react";
 import FieldError from "./FieldError";
 import { Button } from "./Spinner";
-import { collectErrors, fieldProps, maxLength, required } from "../utils/validation";
+import { collectErrors, description as checkDescription, fieldProps, maxLength, required } from "../utils/validation";
 
 // Edits a project's name and description. onSubmit returns a promise; the button shows a spinner meanwhile.
 export default function ProjectForm({ project, onSubmit, onCancel }) {
@@ -13,7 +13,7 @@ export default function ProjectForm({ project, onSubmit, onCancel }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
-    const found = collectErrors({ name: required(name, "Name") || maxLength(name, 150, "Name") });
+    const found = collectErrors({ name: required(name, "Name") || maxLength(name, 150, "Name"), description: checkDescription(description) });
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
@@ -35,7 +35,13 @@ export default function ProjectForm({ project, onSubmit, onCancel }) {
       </label>
       <label>
         Description
-        <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <textarea
+          {...fieldProps("project-description", errors.description)}
+          rows={4}
+          value={description}
+          onChange={(e) => { setDescription(e.target.value); setErrors({}); }}
+        />
+        <FieldError id="project-description" message={errors.description} />
       </label>
       <div className="form-actions">
         <button type="button" className="btn" disabled={saving} onClick={onCancel}>Cancel</button>

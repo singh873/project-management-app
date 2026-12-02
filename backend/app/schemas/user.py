@@ -3,19 +3,24 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
 from app.core.security import MAX_PASSWORD_BYTES
+from app.schemas.common import NonBlank
+
+MIN_PASSWORD_LENGTH = 8
 
 UserRole = Literal["member", "manager", "developer", "designer", "tester"]
 
 
 class UserRegister(BaseModel):
-    name: str
+    name: NonBlank(100)
     email: EmailStr
     password: str
     role: Optional[UserRole] = None
 
     @field_validator("password")
     @classmethod
-    def password_fits_bcrypt(cls, value: str) -> str:
+    def password_strength(cls, value: str) -> str:
+        if len(value) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
         if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
             raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
         return value

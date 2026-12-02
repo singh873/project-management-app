@@ -1,13 +1,14 @@
 import { useState } from "react";
 import FieldError from "./FieldError";
 import { Button } from "./Spinner";
-import { collectErrors, fieldProps, maxLength, required } from "../utils/validation";
+import { collectErrors, description as checkDescription, fieldProps, maxLength, required } from "../utils/validation";
 
 // Creates or edits a task. onSubmit returns a promise; the button shows a spinner meanwhile.
 export default function TaskForm({ task, initialTitle = "", members, onSubmit, onCancel }) {
   const [title, setTitle] = useState(task?.title ?? initialTitle);
   const [description, setDescription] = useState(task?.description ?? "");
   const [priority, setPriority] = useState(task?.priority ?? "Medium");
+  const [issueType, setIssueType] = useState(task?.issue_type ?? "Task");
   const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [assigneeId, setAssigneeId] = useState(task?.assignee_id ? String(task.assignee_id) : "");
   const [errors, setErrors] = useState({});
@@ -16,7 +17,7 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
-    const found = collectErrors({ title: required(title, "Title") || maxLength(title, 200, "Title") });
+    const found = collectErrors({ title: required(title, "Title") || maxLength(title, 200, "Title"), description: checkDescription(description) });
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
@@ -24,6 +25,7 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
       title: title.trim(),
       description,
       priority,
+      issue_type: issueType,
       due_date: dueDate || null,
       assignee_id: assigneeId ? Number(assigneeId) : null,
     });
@@ -46,7 +48,13 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
       </label>
       <label>
         Description
-        <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <textarea
+          {...fieldProps("task-description", errors.description)}
+          rows={4}
+          value={description}
+          onChange={(e) => { setDescription(e.target.value); setErrors({}); }}
+        />
+        <FieldError id="task-description" message={errors.description} />
       </label>
       <div className="form-row">
         <label>
@@ -55,6 +63,14 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
             <option>Low</option>
             <option>Medium</option>
             <option>High</option>
+          </select>
+        </label>
+        <label>
+          Type
+          <select value={issueType} onChange={(e) => setIssueType(e.target.value)}>
+            <option>Task</option>
+            <option>Bug</option>
+            <option>Story</option>
           </select>
         </label>
         <label>
