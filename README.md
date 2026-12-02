@@ -10,9 +10,11 @@ A Jira/Trello-style project and task tracker built for the Full Stack Engineer a
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Architecture](#architecture)
+- [Technology choices](#technology-choices)
 - [Authorization (PBAC)](#authorization-pbac)
 - [API](#api)
 - [Testing](#testing)
+- [Assumptions](#assumptions)
 - [Design decisions and trade-offs](#design-decisions-and-trade-offs)
 
 ## Features
@@ -205,6 +207,20 @@ A database created before Alembic was introduced has no migration history. At st
 - **Expired sessions:** the Axios client adds the bearer token to every request. On any 401 it clears the session and redirects to `/login?expired=1`.
 - **What you can see:** pages show or hide controls from the `allowed_actions` the API returns. The UI never re-implements permission rules. The server enforces them either way.
 
+## Technology choices
+
+| Choice | Why |
+|---|---|
+| **FastAPI** | Request and response validation comes from the same Pydantic schemas, and the OpenAPI/Swagger documentation is generated from them, so the docs cannot drift from the code. Dependency injection keeps authentication (`get_current_user`) and database sessions out of the route bodies. |
+| **SQLAlchemy 2 + Alembic** | The ORM keeps queries readable and database-independent. Alembic gives a versioned history of the schema that upgrades existing databases in place, instead of recreating tables. |
+| **SQLite** | Zero setup: the reviewer runs the app without installing or configuring a database server. Foreign keys and `CHECK` constraints are switched on, so it still enforces the data rules. Moving to PostgreSQL is mostly a `DATABASE_URL` change, because the code uses plain SQLAlchemy. |
+| **JWT (PyJWT) + bcrypt (passlib)** | Stateless bearer tokens suit a separate frontend and API. bcrypt is a slow, salted hash built for passwords. |
+| **PBAC with rules in JSON** | The rules are data: they can be read in one file, reviewed without reading code, and changed without touching services. The conditions they combine are plain Python functions, so the file cannot run arbitrary code. It is checked at startup, so a typo fails loudly instead of silently denying. |
+| **React 19 + Vite** | React's component model fits a dashboard of reusable pieces (forms, modals, task cards, status select). Vite gives an instant dev server and a simple production build with no custom configuration. |
+| **React Router + Axios** | Router: one URL per page, so project and task pages can be bookmarked and shared. Axios interceptors add the token to every request and handle expired sessions in one place. |
+| **Plain CSS, one file per page** | No UI framework to learn or ship. Each page's styles are easy to find, and the bundle stays small. |
+| **pytest + TestClient** | Tests call the real app, including its middleware, exception handlers and migrations, without starting a server. |
+
 ## Authorization (PBAC)
 
 The project does not use role-based access control. There are no roles in any permission check, and the `role` column on users is only a job-title label. Instead, every decision goes through one function:
@@ -355,6 +371,32 @@ The suite has 159 tests and takes about 25 seconds.
   - **Dashboard statistics.**
   - The OpenAPI schema, and the JSON 500 handler.
 
+## Assumptions
+
+Where the assignment left room for interpretation, these are the choices made:
+
+**Permissions**
+- **Anyone who is logged in can create a project.** The creator becomes its owner and its first member.
+- **Only the owner manages members.** The owner cannot be removed from their own project.
+- **An assignee must be a member of the project.** Removing a member unassigns their tasks in that project.
+- **The project owner cannot edit other people's tasks.** The update policy names exactly two people, the creator and the assignee, and it is applied literally. Owners can still delete Todo tasks and manage the project.
+- **Updating a task also requires still being a project member.** A creator or assignee who is removed from the project loses access to its tasks.
+- **Completed tasks cannot be deleted**, because deleting is limited to tasks in Todo.
+- **The admin account is a superuser.** It may view and manage every project and task, and is exempt from the Todo-only delete and the completion requirements.
+
+**Task completion**
+- **"All required task information"** means a title, a description, a priority and a due date. Together with the assignee, these are the details a task needs before it can be Completed.
+
+**Dashboard**
+- **The statistics** cover every project the user can view, not only the user's own tasks.
+- **An active project** is one with at least one task that is not Completed. A project with no tasks is not active.
+- **Pending tasks** are tasks in Todo or In Progress.
+
+**Accounts and data**
+- **Emails are case-insensitive** for registration, login and adding members.
+- **A due date is a calendar day**, with no time or time zone.
+- **Open registration.** There is no email verification, password reset or refresh token. A session lasts until its token expires (60 minutes by default) or the user logs out.
+
 ## Design decisions and trade-offs
 
 - **The logout list is kept in memory.** Logging out adds the token to a list in the server process. That list is cleared when the server restarts, so a logged-out token works again after a restart until it expires (60 minutes by default). This also only works with one server process.
@@ -369,5 +411,3 @@ The suite has 159 tests and takes about 25 seconds.
   - *Limits:* it allows one writer at a time. Its case-insensitive matching covers ASCII letters only, so `É` does not match `é` in search or email comparisons.
   - *Moving databases:* the code uses plain SQLAlchemy, so moving to PostgreSQL is mostly a `DATABASE_URL` change and a new database.
 - **Migrations run at startup.** It is convenient for a single instance. With several instances, run `alembic upgrade head` as a separate deploy step instead.
-- **Owners do not automatically edit every task.** This follows the assignment's update policy literally: only the creator or the assignee. Owners can still delete Todo tasks and manage the project.
-- **"Active project"** means a project with at least one task that is not Completed. A project with no tasks is not active.
