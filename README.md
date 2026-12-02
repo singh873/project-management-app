@@ -47,6 +47,49 @@ A Jira/Trello-style project and task tracker built for the Full Stack Engineer a
 
 ## Quick start
 
+There are two ways to run the app: with Docker (one command, nothing else to install), or locally for development.
+
+### Run with Docker
+
+**Requirements:** Docker with Docker Compose v2 (Docker Desktop on Windows and macOS).
+
+```bash
+cp backend/.env.example backend/.env    # Windows: copy backend\.env.example backend\.env
+# then set SECRET_KEY in backend/.env (at least 32 characters)
+
+docker compose up --build
+```
+
+| Service | Address |
+|---|---|
+| App (frontend) | http://localhost:5173 |
+| API and Swagger | http://localhost:8000/docs |
+
+**How the containers are set up:**
+- **`backend`:**
+  - Python 3.13 image.
+  - Applies the migrations on start, then runs Uvicorn as a non-root user.
+  - Stores the SQLite database in the `db-data` volume, so data survives restarts and rebuilds.
+  - The frontend only starts once the backend passes its health check.
+- **`frontend`:**
+  - The React app is built with Node, then served by nginx.
+  - nginx also forwards `/api` to the backend, so the browser talks to a single address and no CORS setup is needed.
+- **Settings:**
+  - Come from `backend/.env`.
+  - Compose sets `DATABASE_URL` to the volume itself, so the same `.env` works both locally and in Docker.
+  - `.env` and `*.db` files are never copied into the images.
+
+**Useful commands:**
+
+```bash
+docker compose up --build -d     # run in the background
+docker compose logs -f backend   # follow the API logs
+docker compose down              # stop (data is kept)
+docker compose down -v           # stop and delete the database volume
+```
+
+### Run locally
+
 **Requirements:** Python 3.13 and Node.js 22.12+. These are the versions the project was developed and tested with.
 
 ### 1. Backend (http://localhost:8000)
@@ -139,14 +182,18 @@ project-management-app/
 │   │   └── core/              # config, database, security (JWT, hashing), exceptions, logging, migrations
 │   ├── migrations/versions/   # Alembic migrations 0001 to 0005
 │   ├── tests/                 # pytest: test_unit.py, test_api.py, conftest.py
-│   └── requirements.txt
-└── frontend/
-    └── src/
-        ├── pages/             # one component per page
-        ├── components/        # layout, sidebar, forms, modal, toasts, status select
-        ├── hooks/, utils/     # confirm dialog, validation, dates, permissions
-        ├── style/             # one CSS file per page
-        └── api.js             # Axios client: adds the token, handles expired sessions
+│   ├── requirements.txt
+│   └── Dockerfile             # Python image; runs migrations, then Uvicorn
+├── frontend/
+│   ├── Dockerfile             # Node build stage, then nginx
+│   ├── nginx.conf             # serves the app, forwards /api to the backend
+│   └── src/
+│       ├── pages/             # one component per page
+│       ├── components/        # layout, sidebar, forms, modal, toasts, status select
+│       ├── hooks/, utils/     # confirm dialog, validation, dates, permissions
+│       ├── style/             # one CSS file per page
+│       └── api.js             # Axios client: adds the token, handles expired sessions
+└── docker-compose.yml         # backend + frontend + database volume
 ```
 
 ### Backend layers

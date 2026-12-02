@@ -1,0 +1,11 @@
+# Keep secrets, local data and dev files out of the image
+.env
+*.db
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+pytest.ini
+Dockerfile
+.dockerignore

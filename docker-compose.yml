@@ -1,0 +1,33 @@
+# Runs the whole app with one command:
+#   cp backend/.env.example backend/.env    (then set SECRET_KEY)
+#   docker compose up --build
+# Frontend: http://localhost:5173   API docs: http://localhost:8000/docs
+
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      # These win over backend/.env, so a local-development .env works unchanged
+      DATABASE_URL: sqlite:////data/app.db
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - db-data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+    restart: unless-stopped
+
+volumes:
+  db-data:
