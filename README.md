@@ -51,14 +51,16 @@ There are two ways to run the app: with Docker (one command, nothing else to ins
 
 ### Run with Docker
 
-**Requirements:** Docker with Docker Compose v2 (Docker Desktop on Windows and macOS).
+**Requirements:** Docker with Docker Compose v2.24 or newer (Docker Desktop on Windows and macOS).
 
 ```bash
-cp backend/.env.example backend/.env    # Windows: copy backend\.env.example backend\.env
-# then set SECRET_KEY in backend/.env (at least 32 characters)
-
 docker compose up --build
 ```
+
+That is the only command needed: no `.env` file has to be created first.
+- **Default settings:** Compose reads them from `backend/.env.example`, so the app runs straight after cloning.
+- **Admin account:** you can log in with `admin@example.com` / `change-me-admin-password`.
+- **Beyond a local demo:** create `backend/.env` with your own `SECRET_KEY` and admin password. Its values override the example file.
 
 | Service | Address |
 |---|---|
@@ -75,7 +77,7 @@ docker compose up --build
   - The React app is built with Node, then served by nginx.
   - nginx also forwards `/api` to the backend, so the browser talks to a single address and no CORS setup is needed.
 - **Settings:**
-  - Come from `backend/.env`.
+  - Come from `backend/.env.example`, overridden by `backend/.env` when it exists.
   - Compose sets `DATABASE_URL` to the volume itself, so the same `.env` works both locally and in Docker.
   - `.env` and `*.db` files are never copied into the images.
 
@@ -457,4 +459,5 @@ Where the assignment left room for interpretation, these are the choices made:
 - **SQLite.** It needs no setup and fits the assignment.
   - *Limits:* it allows one writer at a time. Its case-insensitive matching covers ASCII letters only, so `É` does not match `é` in search or email comparisons.
   - *Moving databases:* the code uses plain SQLAlchemy, so moving to PostgreSQL is mostly a `DATABASE_URL` change and a new database.
+- **Docker falls back to the example settings.** So that `docker compose up --build` works with no setup, Compose reads `backend/.env.example` when there is no `backend/.env`. That file's `SECRET_KEY` and admin password are public, which is fine for a local demo. Any shared or deployed instance must set its own values in `backend/.env`.
 - **Migrations run at startup.** It is convenient for a single instance. With several instances, run `alembic upgrade head` as a separate deploy step instead.
