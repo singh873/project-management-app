@@ -1,18 +1,66 @@
 {
-  "admin": ["*"],
-  "project_owner": [
-    "project:view", "project:update", "project:delete",
-    "project:add_member", "project:remove_member",
-    "task:create", "task:view", "task:update", "task:delete"
-  ],
-  "project_member": [
-    "project:view",
-    "task:create", "task:view"
-  ],
-  "task_creator": [
-    "task:update", "task:delete"
-  ],
-  "task_assignee": [
-    "task:update"
-  ]
+  "description": "Authorization policies. Each action is allowed when its allow_if rule is true. A rule is a condition name from app/pbac/conditions.py, or {\"any\": [...]} / {\"all\": [...]} of rules. Actions not listed here are denied.",
+  "superusers": ["admin@example.com"],
+  "policies": {
+    "project:create": {
+      "description": "Any logged-in user can create a project.",
+      "allow_if": "authenticated"
+    },
+    "project:view": {
+      "description": "A user can only view projects they are a member of.",
+      "allow_if": { "any": ["superuser", "project_member"] },
+      "deny_message": "Only project members can view this project"
+    },
+    "project:update": {
+      "description": "Only the project owner may update project details.",
+      "allow_if": { "any": ["superuser", "project_owner"] },
+      "deny_message": "Only the project owner can update this project"
+    },
+    "project:delete": {
+      "description": "Only the project owner may delete a project.",
+      "allow_if": { "any": ["superuser", "project_owner"] },
+      "deny_message": "Only the project owner can delete this project"
+    },
+    "project:add_member": {
+      "description": "Only the project owner may add members.",
+      "allow_if": { "any": ["superuser", "project_owner"] },
+      "deny_message": "Only the project owner can add members"
+    },
+    "project:remove_member": {
+      "description": "Only the project owner may remove members.",
+      "allow_if": { "any": ["superuser", "project_owner"] },
+      "deny_message": "Only the project owner can remove members"
+    },
+    "task:view": {
+      "description": "Project members can view the project's tasks.",
+      "allow_if": { "any": ["superuser", "project_member"] },
+      "deny_message": "Only project members can view these tasks"
+    },
+    "task:create": {
+      "description": "Only project members may create tasks.",
+      "allow_if": { "any": ["superuser", "project_member"] },
+      "deny_message": "Only project members can create tasks"
+    },
+    "task:update": {
+      "description": "A task may be updated by its creator or its assignee, while they are still project members.",
+      "allow_if": {
+        "any": [
+          "superuser",
+          { "all": ["project_member", "task_creator"] },
+          { "all": ["project_member", "task_assignee"] }
+        ]
+      },
+      "deny_message": "Only the task's creator or assignee can update it"
+    },
+    "task:delete": {
+      "description": "A task may only be deleted by the project owner, and only while its status is Todo.",
+      "allow_if": { "any": ["superuser", { "all": ["project_owner", "task_status_todo"] }] },
+      "deny_message": "Only the project owner can delete a task, and only while it is in Todo"
+    },
+    "task:complete": {
+      "description": "A task may only be Completed when it has an assignee and all required details. Checked on the task as it would be after the change.",
+      "allow_if": { "any": ["superuser", { "all": ["task_has_assignee", "task_details_complete"] }] },
+      "deny_message": "A task can only be Completed when it has an assignee, a description, a priority and a due date"
+    }
+  }
 }

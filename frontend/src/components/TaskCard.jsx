@@ -1,7 +1,7 @@
 import { formatDay, isOverdue } from "../utils/dates";
 import TrashIcon from "./TrashIcon";
 
-export default function TaskCard({ task, columns, assignee, canUpdate, canDelete, onStatusChange, onEdit, onDelete }) {
+export default function TaskCard({ task, columns, assignee, canUpdate, canDelete, canComplete, onStatusChange, onEdit, onDelete }) {
   const overdue = isOverdue(task);
   const assigneeName = assignee?.name ?? (task.assignee_id ? `User #${task.assignee_id}` : "Unassigned");
 
@@ -27,7 +27,15 @@ export default function TaskCard({ task, columns, assignee, canUpdate, canDelete
                 value={task.status}
                 onChange={(e) => onStatusChange(task.id, e.target.value)}
               >
-                {columns.map((c) => <option key={c}>{c}</option>)}
+                {columns.map((c) => {
+                  // The backend only allows Completed once the task has an assignee and all details
+                  const blocked = c === "Completed" && task.status !== "Completed" && !canComplete;
+                  return (
+                    <option key={c} value={c} disabled={blocked}>
+                      {blocked ? "Completed (needs assignee, description, due date)" : c}
+                    </option>
+                  );
+                })}
               </select>
               <button type="button" className="btn btn-small" onClick={() => onEdit(task)}>Edit</button>
             </>

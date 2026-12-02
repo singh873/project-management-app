@@ -222,6 +222,18 @@
   font-size: 12px;
 }
 
+/* --- Paging --- */
+.dashboard .load-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.dashboard .board-summary { margin: -8px 0 12px; }
+
 /* --- Members --- */
 .dashboard .members {
   display: flex;

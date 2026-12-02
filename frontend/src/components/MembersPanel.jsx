@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export default function MembersPanel({ members, ownerId, canManage, onAdd, onRemove }) {
+export default function MembersPanel({ members, ownerId, canAdd, canRemove, onAdd, onRemove }) {
   const [memberId, setMemberId] = useState("");
 
   const handleAdd = async (e) => {
@@ -17,13 +17,13 @@ export default function MembersPanel({ members, ownerId, canManage, onAdd, onRem
             <span className="avatar" aria-hidden="true">{m.name.charAt(0).toUpperCase()}</span>
             {m.name}
             {m.id === ownerId && <span className="muted">Owner</span>}
-            {canManage && m.id !== ownerId && (
+            {canRemove && m.id !== ownerId && (
               <button type="button" className="btn-icon" aria-label={`Remove ${m.name}`} onClick={() => onRemove(m)}>×</button>
             )}
           </li>
         ))}
       </ul>
-      {canManage && (
+      {canAdd && (
         <form className="inline-form" onSubmit={handleAdd}>
           <input
             type="number"

@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import api from "../api";
 import SearchBar from "./SearchBar";
 import { formatDay, isOverdue } from "../utils/dates";
-import matches from "../utils/matches";
+import formatError from "../utils/formatError";
 
+const PAGE_SIZE = 20;
 const NO_FILTERS = { search: "", priority: "", status: "", project: "" };
 const toOptions = (values) => [{ value: "", label: "All" }, ...values.map((v) => ({ value: v, label: v }))];
 const PRIORITY_OPTIONS = toOptions(["High", "Medium", "Low"]);
@@ -29,30 +31,78 @@ function StatCard({ icon, label, value, onClick }) {
   );
 }
 
-// myTasks: { status: "loading" | "ready" | "error", tasks: [] }. projectCount is null until loaded.
-export default function Overview({ user, myTasks, projectCount, onOpenProject, onFocusProjects }) {
-  const { status, tasks } = myTasks;
-  const ready = status === "ready";
+// Search, filters and pages are handled by GET /api/tasks/my.
+// projects is null until loaded. Changing `version` reloads everything.
+export default function Overview({ user, version, projects, onOpenProject, onFocusProjects, onError }) {
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [stats, setStats] = useState({ status: "loading", total: 0, inProgress: 0 });
+  const [list, setList] = useState({ status: "loading", items: [], total: 0, page: 0, pages: 0 });
   const listHeading = useRef(null);
+  const listRequest = useRef(0); // ignores responses that a newer request has replaced
   const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value }));
 
-  // Only projects that have tasks in this list, keyed by id because names can repeat
   const projectOptions = [
     { value: "", label: "All" },
-    ...[...new Map(tasks.map((t) => [String(t.project_id), t.project_name]))]
-      .map(([value, label]) => ({ value, label }))
+    ...(projects ?? [])
+      .map((p) => ({ value: String(p.id), label: p.name }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   // Falls back to "All" if the chosen project is gone
   const projectFilter = projectOptions.some((o) => o.value === filters.project) ? filters.project : "";
+  const active = { ...filters, project: projectFilter };
+  const filtersActive = Boolean(filters.search.trim() || filters.priority || filters.status || projectFilter);
 
-  const visible = tasks.filter((t) =>
-    (matches(t.title, filters.search) || matches(t.project_name, filters.search)) &&
-    (!filters.priority || t.priority === filters.priority) &&
-    (!filters.status || t.status === filters.status) &&
-    (!projectFilter || String(t.project_id) === projectFilter)
-  );
+  // Unfiltered totals for the stat cards
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.get("/tasks/my", { params: { limit: 1 } }),
+      api.get("/tasks/my", { params: { limit: 1, status: "In Progress" } }),
+    ])
+      .then(([all, inProgress]) => {
+        if (!cancelled) setStats({ status: "ready", total: all.data.total, inProgress: inProgress.data.total });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setStats({ status: "error", total: 0, inProgress: 0 });
+        onError(formatError(err, "Failed to load your tasks"));
+      });
+    return () => { cancelled = true; };
+  }, [version, onError]);
+
+  // Loads one page; page 1 replaces the list, later pages are appended ("Load more")
+  const loadList = useCallback(async (f, page) => {
+    const request = ++listRequest.current;
+    const params = { limit: PAGE_SIZE, page };
+    if (f.search.trim()) params.q = f.search.trim();
+    if (f.priority) params.priority = f.priority;
+    if (f.status) params.status = f.status;
+    if (f.project) params.project_id = f.project;
+    try {
+      const res = await api.get("/tasks/my", { params });
+      if (request !== listRequest.current) return;
+      setList((prev) => ({
+        status: "ready",
+        items: page === 1 ? res.data.items : [...prev.items, ...res.data.items],
+        total: res.data.total,
+        page,
+        pages: res.data.pages,
+      }));
+    } catch (err) {
+      if (request !== listRequest.current) return;
+      if (page === 1) setList({ status: "error", items: [], total: 0, page: 0, pages: 0 });
+      onError(formatError(err, "Failed to load your tasks"));
+    }
+  }, [onError]);
+
+  // Typing is debounced so each keystroke is not a request
+  useEffect(() => {
+    const timer = setTimeout(
+      () => loadList({ search: filters.search, priority: filters.priority, status: filters.status, project: projectFilter }, 1),
+      250
+    );
+    return () => clearTimeout(timer);
+  }, [filters.search, filters.priority, filters.status, projectFilter, version, loadList]);
 
   // The other filters are cleared too, so the list always matches the number on the card
   const showTasks = (statusFilter) => {
@@ -61,27 +111,30 @@ export default function Overview({ user, myTasks, projectCount, onOpenProject, o
     listHeading.current.scrollIntoView({ block: "start" });
   };
 
+  const statsReady = stats.status === "ready";
+  const listReady = list.status === "ready";
+
   return (
     <div className="overview">
       <h2>Welcome back, {user.name}</h2>
       <p className="muted">Here is your progress overview for today.</p>
 
       <div className="stats">
-        <StatCard icon="tasks" label="My Tasks" value={ready ? tasks.length : "–"} onClick={() => showTasks("")} />
+        <StatCard icon="tasks" label="My Tasks" value={statsReady ? stats.total : "–"} onClick={() => showTasks("")} />
         <StatCard
           icon="progress"
           label="In Progress"
-          value={ready ? tasks.filter((t) => t.status === "In Progress").length : "–"}
+          value={statsReady ? stats.inProgress : "–"}
           onClick={() => showTasks("In Progress")}
         />
-        <StatCard icon="projects" label="Projects" value={projectCount ?? "–"} onClick={onFocusProjects} />
+        <StatCard icon="projects" label="Projects" value={projects ? projects.length : "–"} onClick={onFocusProjects} />
       </div>
 
       <h3 ref={listHeading} tabIndex={-1}>
         My Tasks
-        {visible.length !== tasks.length && <span className="count"> {visible.length} of {tasks.length}</span>}
+        {filtersActive && listReady && statsReady && <span className="count"> {list.total} of {stats.total}</span>}
       </h3>
-      {tasks.length > 0 && (
+      {statsReady && stats.total > 0 && (
         <SearchBar
           value={filters.search}
           onChange={setFilter("search")}
@@ -94,13 +147,16 @@ export default function Overview({ user, myTasks, projectCount, onOpenProject, o
           ]}
         />
       )}
-      {tasks.length > 0 && visible.length === 0 && <p className="empty">No matching tasks</p>}
-      {status === "loading" && <p className="empty">Loading tasks...</p>}
-      {status === "error" && <p className="empty">Your tasks could not be loaded.</p>}
-      {ready && tasks.length === 0 && <p className="empty">No tasks are assigned to you or created by you yet.</p>}
-      {visible.length > 0 && (
+      {list.status === "loading" && <p className="empty">Loading tasks...</p>}
+      {list.status === "error" && <p className="empty">Your tasks could not be loaded.</p>}
+      {listReady && list.total === 0 && (
+        <p className="empty">
+          {filtersActive ? "No matching tasks" : "No tasks are assigned to you or created by you yet."}
+        </p>
+      )}
+      {list.items.length > 0 && (
         <ul className="my-task-list">
-          {visible.map((t) => (
+          {list.items.map((t) => (
             <li key={t.id} className="my-task-row">
               {/* This button covers the whole row (see Dashboard.css) */}
               <button type="button" className="my-task-title" onClick={() => onOpenProject(t.project_id)}>{t.title}</button>
@@ -124,6 +180,12 @@ export default function Overview({ user, myTasks, projectCount, onOpenProject, o
             </li>
           ))}
         </ul>
+      )}
+      {listReady && list.page < list.pages && (
+        <div className="load-more">
+          <span className="muted">Showing {list.items.length} of {list.total}</span>
+          <button type="button" className="btn" onClick={() => loadList(active, list.page + 1)}>Load more</button>
+        </div>
       )}
     </div>
   );

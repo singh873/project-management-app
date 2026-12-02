@@ -12,6 +12,7 @@ import TaskForm from "../components/TaskForm";
 import TrashIcon from "../components/TrashIcon";
 import formatError from "../utils/formatError";
 import matches from "../utils/matches";
+import can from "../utils/permissions";
 import "../style/App.css";
 import "../style/Dashboard.css";
 
@@ -21,9 +22,8 @@ const PRIORITY_OPTIONS = [
   ...["Low", "Medium", "High"].map((p) => ({ value: p, label: p })),
 ];
 const NO_FILTERS = { search: "", priority: "", assignee: "" };
-
-// Only decides which buttons are shown. The backend enforces the real permissions.
-const ADMIN_EMAIL = "admin@example.com";
+const BOARD_PAGE_SIZE = 50;
+const NO_PAGING = { total: 0, pages: 0, loaded: 0 };
 
 export default function Dashboard() {
   // === 1. STATE VARIABLES ===
@@ -31,8 +31,9 @@ export default function Dashboard() {
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
-  const [myTasks, setMyTasks] = useState({ status: "loading", tasks: [] });
-  const [tasks, setTasks] = useState([]);
+  const [overviewVersion, setOverviewVersion] = useState(0); // bump to make the overview reload
+  const [tasks, setTasks] = useState([]); // the loaded pages of the selected project's tasks
+  const [taskPaging, setTaskPaging] = useState(NO_PAGING);
   const [members, setMembers] = useState([]);
   const [projName, setProjName] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -43,6 +44,7 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const activeId = useRef(null); // ignores slow responses for a project that is no longer selected
   const projectSearchInput = useRef(null);
+  const taskRequest = useRef(0); // ignores responses that a newer request has replaced
   const navigate = useNavigate();
 
   // Runs an API call and shows the red banner if it fails. Returns true on success.
@@ -82,12 +84,28 @@ export default function Dashboard() {
   // === FETCH PROJECTS FUNCTION (End) ===
 
   // === 3. FETCH TASKS & MEMBERS FUNCTIONS (Start) ===
-  const fetchTasks = async (projectId) => {
+  // Loads the first `pageCount` pages of the board. Search and filters run on the server.
+  const loadTasks = useCallback(async (projectId, filters, pageCount = 1) => {
+    const request = ++taskRequest.current;
+    const params = { limit: BOARD_PAGE_SIZE };
+    if (filters.search.trim()) params.q = filters.search.trim();
+    if (filters.priority) params.priority = filters.priority;
+    if (filters.assignee) params.assignee_id = filters.assignee;
     await runApi(async () => {
-      const res = await api.get(`/projects/${projectId}/tasks`);
-      if (activeId.current === projectId) setTasks(res.data);
+      const responses = await Promise.all(
+        Array.from({ length: pageCount }, (_, i) =>
+          api.get(`/projects/${projectId}/tasks`, { params: { ...params, page: i + 1 } })
+        )
+      );
+      if (request !== taskRequest.current || activeId.current !== projectId) return;
+      const last = responses[responses.length - 1].data;
+      setTasks(responses.flatMap((r) => r.data.items));
+      setTaskPaging({ total: last.total, pages: last.pages, loaded: pageCount });
     }, "Failed to load tasks");
-  };
+  }, [runApi]);
+
+  // Reloads the pages already shown, after a change
+  const reloadTasks = () => loadTasks(selectedProject.id, boardFilters, Math.max(1, taskPaging.loaded));
 
   const fetchMembers = async (projectId) => {
     await runApi(async () => {
@@ -97,29 +115,19 @@ export default function Dashboard() {
   };
   // === FETCH TASKS & MEMBERS FUNCTIONS (End) ===
 
-  // Tasks assigned to or created by the logged-in user across all projects, for the overview
-  const fetchMyTasks = useCallback(async () => {
-    const ok = await runApi(async () => {
-      const res = await api.get("/tasks/my");
-      setMyTasks({ status: "ready", tasks: res.data });
-    }, "Failed to load your tasks");
-    if (!ok) setMyTasks({ status: "error", tasks: [] });
-  }, [runApi]);
-
   // === 4. AUTH CHECK ON PAGE LOAD (Start) ===
   useEffect(() => {
     api.get("/auth/me")
       .then((res) => {
         setUser(res.data);
         fetchProjects();
-        fetchMyTasks();
       })
       .catch((err) => {
         const status = err.response?.status;
         if (status === 401 || status === 403) navigate("/login");
         else setError(formatError(err, "Failed to load your account"));
       });
-  }, [navigate, fetchProjects, fetchMyTasks]);
+  }, [navigate, fetchProjects]);
   // === AUTH CHECK ON PAGE LOAD (End) ===
 
   // === 5. LOGOUT FUNCTION (Start) ===
@@ -166,7 +174,7 @@ export default function Dashboard() {
       setMembers([]);
     }
     fetchProjects();
-    fetchMyTasks();
+    setOverviewVersion((v) => v + 1);
   };
   // === DELETE PROJECT FUNCTION (End) ===
 
@@ -175,12 +183,12 @@ export default function Dashboard() {
     activeId.current = p.id;
     setSelectedProject(p);
     setTasks([]); // avoid showing the previous project's data if loading fails
+    setTaskPaging(NO_PAGING);
     setMembers([]);
     setTaskTitle("");
     setTaskFilters(NO_FILTERS);
     clearMessages();
-    fetchTasks(p.id);
-    fetchMembers(p.id);
+    fetchMembers(p.id); // the tasks load from the effect below
   };
 
   // Opens a project's board from the overview
@@ -207,7 +215,7 @@ export default function Dashboard() {
     setMembers([]);
     clearMessages();
     fetchProjects();
-    fetchMyTasks();
+    setOverviewVersion((v) => v + 1);
   };
   // === SELECT PROJECT FUNCTION (End) ===
 
@@ -234,7 +242,7 @@ export default function Dashboard() {
     if (!ok) return;
     setMsg(`${member.name} removed.`);
     fetchMembers(selectedProject.id);
-    fetchTasks(selectedProject.id);
+    reloadTasks();
   };
   // === ADD & REMOVE MEMBER FUNCTIONS (End) ===
 
@@ -251,7 +259,7 @@ export default function Dashboard() {
       setTaskFilters(NO_FILTERS); // make sure the new task is visible
     }
     closeModal();
-    fetchTasks(selectedProject.id);
+    reloadTasks();
   };
 
   // Add Task row: creates a task from the title alone, with default values.
@@ -266,7 +274,7 @@ export default function Dashboard() {
     if (!ok) return;
     setTaskTitle("");
     setTaskFilters(NO_FILTERS);
-    fetchTasks(selectedProject.id);
+    reloadTasks();
   };
   // === CREATE & EDIT TASK FUNCTION (End) ===
 
@@ -278,7 +286,7 @@ export default function Dashboard() {
       "Failed to update task"
     );
     if (!ok) return;
-    fetchTasks(selectedProject.id);
+    reloadTasks();
   };
   // === UPDATE TASK STATUS FUNCTION (End) ===
 
@@ -290,12 +298,9 @@ export default function Dashboard() {
       "Failed to delete task"
     );
     if (!ok) return;
-    fetchTasks(selectedProject.id);
+    reloadTasks();
   };
   // === DELETE TASK FUNCTION (End) ===
-
-  const canManage = (p) => Boolean(user) && (user.id === p.owner_id || user.email === ADMIN_EMAIL);
-  const managesSelected = Boolean(selectedProject) && canManage(selectedProject);
 
   // === SEARCH & FILTER (Start) ===
   const visibleProjects = projects.filter((p) => matches(p.name, projectSearch));
@@ -303,11 +308,19 @@ export default function Dashboard() {
   const setFilter = (key) => (value) => setTaskFilters((prev) => ({ ...prev, [key]: value }));
   // Falls back to "All" if the chosen member has been removed from the project.
   const assigneeFilter = members.some((m) => String(m.id) === taskFilters.assignee) ? taskFilters.assignee : "";
-  const visibleTasks = tasks.filter((t) =>
-    (matches(t.title, taskFilters.search) || matches(t.description, taskFilters.search)) &&
-    (!taskFilters.priority || t.priority === taskFilters.priority) &&
-    (!assigneeFilter || String(t.assignee_id) === assigneeFilter)
-  );
+  const boardFilters = { ...taskFilters, assignee: assigneeFilter };
+  const filtersActive = Boolean(taskFilters.search.trim() || taskFilters.priority || assigneeFilter);
+  const selectedId = selectedProject?.id;
+
+  // Reload the board when the project or a filter changes. Typing is debounced.
+  useEffect(() => {
+    if (!selectedId) return;
+    const timer = setTimeout(
+      () => loadTasks(selectedId, { search: taskFilters.search, priority: taskFilters.priority, assignee: assigneeFilter }),
+      250
+    );
+    return () => clearTimeout(timer);
+  }, [selectedId, taskFilters.search, taskFilters.priority, assigneeFilter, loadTasks]);
   // === SEARCH & FILTER (End) ===
 
   // === 13. UI / JSX RENDER (Start) ===
@@ -357,27 +370,27 @@ export default function Dashboard() {
             {visibleProjects.map((p) => (
               <li key={p.id} className={selectedProject?.id === p.id ? "active" : ""}>
                 <button type="button" className="project-name" onClick={() => selectProject(p)}>{p.name}</button>
-                {canManage(p) && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-icon project-action project-edit"
-                      title="Edit project"
-                      aria-label={`Edit project ${p.name}`}
-                      onClick={() => openModal({ type: "project", project: p })}
-                    >
-                      <EditIcon />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-icon project-action project-delete"
-                      title="Delete project"
-                      aria-label={`Delete project ${p.name}`}
-                      onClick={() => deleteProject(p.id)}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </>
+                {can(p, "project:update") && (
+                  <button
+                    type="button"
+                    className="btn-icon project-action project-edit"
+                    title="Edit project"
+                    aria-label={`Edit project ${p.name}`}
+                    onClick={() => openModal({ type: "project", project: p })}
+                  >
+                    <EditIcon />
+                  </button>
+                )}
+                {can(p, "project:delete") && (
+                  <button
+                    type="button"
+                    className="btn-icon project-action project-delete"
+                    title="Delete project"
+                    aria-label={`Delete project ${p.name}`}
+                    onClick={() => deleteProject(p.id)}
+                  >
+                    <TrashIcon />
+                  </button>
                 )}
               </li>
             ))}
@@ -391,8 +404,9 @@ export default function Dashboard() {
           {!selectedProject && user && (
             <Overview
               user={user}
-              myTasks={myTasks}
-              projectCount={projectsLoaded ? projects.length : null}
+              version={overviewVersion}
+              projects={projectsLoaded ? projects : null}
+              onError={setError}
               onOpenProject={openProject}
               onFocusProjects={focusProjects}
             />
@@ -410,12 +424,14 @@ export default function Dashboard() {
                 key={selectedProject.id}
                 members={members}
                 ownerId={selectedProject.owner_id}
-                canManage={managesSelected}
+                canAdd={can(selectedProject, "project:add_member")}
+                canRemove={can(selectedProject, "project:remove_member")}
                 onAdd={addMember}
                 onRemove={removeMember}
               />
 
               {/* Add Task Row */}
+              {can(selectedProject, "task:create") && (
               <form className="inline-form add-task" onSubmit={quickAddTask}>
                 <input
                   placeholder="New task title"
@@ -427,6 +443,7 @@ export default function Dashboard() {
                 <button type="button" className="btn" onClick={() => openModal({ type: "task" })}>More options</button>
                 <button type="submit" className="btn btn-primary">Add Task</button>
               </form>
+              )}
 
               {/* Task Search & Filters */}
               <SearchBar
@@ -453,35 +470,50 @@ export default function Dashboard() {
                 ]}
               />
 
+              {filtersActive && (
+                <p className="muted board-summary">
+                  {taskPaging.total} matching {taskPaging.total === 1 ? "task" : "tasks"}
+                </p>
+              )}
+
               {/* 3-Column Kanban Board */}
               <div className="board">
                 {COLUMNS.map((col) => {
-                  const columnTasks = visibleTasks.filter((t) => t.status === col);
-                  const total = tasks.filter((t) => t.status === col).length;
+                  const columnTasks = tasks.filter((t) => t.status === col);
                   return (
                     <section key={col} className={`column column-${col.toLowerCase().replace(" ", "-")}`} aria-label={col}>
-                      <h3>{col} <span className="count">{columnTasks.length === total ? total : `${columnTasks.length} of ${total}`}</span></h3>
-                      {columnTasks.map((t) => {
-                        const isCreator = t.created_by === user?.id;
-                        return (
-                          <TaskCard
-                            key={t.id}
-                            task={t}
-                            columns={COLUMNS}
-                            assignee={members.find((m) => m.id === t.assignee_id)}
-                            canUpdate={managesSelected || isCreator || t.assignee_id === user?.id}
-                            canDelete={managesSelected || isCreator}
-                            onStatusChange={updateTaskStatus}
-                            onEdit={(task) => openModal({ type: "task", task })}
-                            onDelete={deleteTask}
-                          />
-                        );
-                      })}
-                      {columnTasks.length === 0 && <p className="empty">{total ? "No matching tasks" : "No tasks"}</p>}
+                      <h3>{col} <span className="count">{columnTasks.length}</span></h3>
+                      {columnTasks.map((t) => (
+                        <TaskCard
+                          key={t.id}
+                          task={t}
+                          columns={COLUMNS}
+                          assignee={members.find((m) => m.id === t.assignee_id)}
+                          canUpdate={can(t, "task:update")}
+                          canDelete={can(t, "task:delete")}
+                          canComplete={can(t, "task:complete")}
+                          onStatusChange={updateTaskStatus}
+                          onEdit={(task) => openModal({ type: "task", task })}
+                          onDelete={deleteTask}
+                        />
+                      ))}
+                      {columnTasks.length === 0 && <p className="empty">{filtersActive ? "No matching tasks" : "No tasks"}</p>}
                     </section>
                   );
                 })}
               </div>
+              {taskPaging.loaded < taskPaging.pages && (
+                <div className="load-more">
+                  <span className="muted">Showing {tasks.length} of {taskPaging.total} tasks</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => loadTasks(selectedProject.id, boardFilters, taskPaging.loaded + 1)}
+                  >
+                    Load more
+                  </button>
+                </div>
+              )}
             </>
           )}
         </main>
