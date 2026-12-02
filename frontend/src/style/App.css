@@ -126,3 +126,85 @@ body:has(.app) { background: #f4f5f7; }
 .app .form label > * { width: 100%; font-weight: 400; }
 .app .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .app .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* --- Loading --- */
+.app .spinner {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line);
+  border-top-color: var(--primary-text);
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: app-spin 0.7s linear infinite;
+}
+
+.app .spinner-small { width: 14px; height: 14px; }
+.app .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.app .btn-primary .spinner { border-color: rgb(0 0 0 / 20%); border-top-color: var(--on-primary); }
+
+.app .page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 0;
+  color: var(--ink-muted);
+}
+
+@keyframes app-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .app .spinner { animation-duration: 2s; }
+}
+
+/* --- Field validation --- */
+.app .field-stack { display: grid; gap: 4px; min-width: 0; }
+.app .field-error { color: var(--danger); font-size: 13px; font-weight: 500; }
+.app [aria-invalid="true"] { border-color: var(--danger); }
+
+/* --- Danger buttons and confirmations --- */
+.app .btn-danger { border-color: var(--danger); background: var(--danger); color: #fff; font-weight: 600; }
+.app .btn-danger:hover { border-color: #8c1d18; background: #8c1d18; }
+.app .btn-danger .spinner { border-color: rgb(255 255 255 / 35%); border-top-color: #fff; }
+.app .btn-danger-text { color: var(--danger); }
+.app .confirm-message { margin-bottom: 18px; overflow-wrap: anywhere; }
+
+/* --- Toasts (rendered outside .app, so they use fixed colors) --- */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: grid;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 32px));
+  font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1f2530;
+  color: #fff;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  overflow-wrap: anywhere;
+}
+
+.toast-success { border-left: 4px solid #ffa726; }
+.toast-error { border-left: 4px solid #ff8a80; }
+.toast span { flex: 1; }
+
+.toast button {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}

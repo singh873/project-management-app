@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.models import User
 from app.schemas.common import MessageResponse
-from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
+from app.schemas.project import MemberAdd, ProjectCreate, ProjectResponse, ProjectUpdate
 from app.schemas.user import UserResponse
 from app.services import project_service
 
@@ -47,9 +47,16 @@ def list_members(project_id: DbId, db: Session = Depends(get_db), user: User = D
     return project_service.list_members(db, user, project_id)
 
 
+@router.post("/{project_id}/members", response_model=UserResponse)
+def add_member(project_id: DbId, data: MemberAdd, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Adds a member by email or by user id. Returns the member."""
+    return project_service.add_member(db, user, project_id, user_id=data.user_id, email=data.email)
+
+
+# Older form of the call above, kept so existing clients keep working
 @router.post("/{project_id}/members/{user_id}", response_model=MessageResponse)
-def add_member(project_id: DbId, user_id: DbId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    project_service.add_member(db, user, project_id, user_id)
+def add_member_by_path_id(project_id: DbId, user_id: DbId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    project_service.add_member(db, user, project_id, user_id=user_id)
     return {"message": "Member added"}
 
 

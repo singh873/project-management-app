@@ -1,5 +1,6 @@
-from typing import List
+from typing import List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BadRequestError, NotFoundError
@@ -56,15 +57,22 @@ def list_members(db: Session, user: User, project_id: int) -> List[User]:
     return view_project(db, user, project_id).members
 
 
-def add_member(db: Session, user: User, project_id: int, user_id: int) -> None:
+def add_member(db: Session, user: User, project_id: int, user_id: Optional[int] = None, email: Optional[str] = None) -> User:
+    """Adds the user found by id or by email (case-insensitive). Adding an existing member changes nothing."""
     project = get_project(db, project_id)
-    authorize(user, "project:add_member", project)  # before the lookup, so non-owners cannot probe user ids
-    member = db.get(User, user_id)
-    if member is None:
-        raise NotFoundError("User not found")
+    authorize(user, "project:add_member", project)  # before the lookup, so non-owners cannot probe accounts
+    if email is not None:
+        member = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+        if member is None:
+            raise NotFoundError(f"No user found with email {email}")
+    else:
+        member = db.get(User, user_id)
+        if member is None:
+            raise NotFoundError(f"No user found with ID {user_id}")
     if member not in project.members:
         project.members.append(member)
         db.commit()
+    return member
 
 
 def remove_member(db: Session, user: User, project_id: int, user_id: int) -> None:

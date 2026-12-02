@@ -1,6 +1,6 @@
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.schemas.common import NonBlank, UtcDateTime
 
@@ -29,3 +29,15 @@ class ProjectResponse(BaseModel):
     updated_at: Optional[UtcDateTime] = None
     # Actions the current user may take, from the PBAC engine
     allowed_actions: List[str] = []
+
+
+class MemberAdd(BaseModel):
+    """The user to add, given by exactly one of email or user_id."""
+    email: Optional[EmailStr] = None
+    user_id: Optional[Annotated[int, Field(ge=1, le=2**63 - 1)]] = None
+
+    @model_validator(mode="after")
+    def exactly_one(self):
+        if (self.email is None) == (self.user_id is None):
+            raise ValueError("Provide either an email or a user_id")
+        return self

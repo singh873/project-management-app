@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
 import SearchBar from "./SearchBar";
+import { PageLoading, Button } from "./Spinner";
 import { formatDay, isOverdue } from "../utils/dates";
 import formatError from "../utils/formatError";
 
@@ -11,14 +13,17 @@ const PRIORITY_OPTIONS = toOptions(["High", "Medium", "Low"]);
 const STATUS_OPTIONS = toOptions(["Todo", "In Progress", "Completed"]);
 
 const ICONS = {
-  tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
-  progress: "M12 3a9 9 0 1 0 9 9M12 7v5l3 2",
   projects: "M3 6h6l2 2h10v11H3z",
+  active: "M13 2 3 14h9l-1 8 10-12h-9l1-8z",
+  tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
+  completed: "M20 6 9 17l-5-5",
+  pending: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
 };
 
-function StatCard({ icon, label, value, onClick }) {
-  return (
-    <button type="button" className="stat-card" onClick={onClick}>
+// A stat card is a link when `to` is given
+function StatCard({ icon, label, value, to }) {
+  const body = (
+    <>
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={ICONS[icon]} />
@@ -27,48 +32,46 @@ function StatCard({ icon, label, value, onClick }) {
         <span className="stat-value">{value}</span>
         <span className="muted">{label}</span>
       </span>
-    </button>
+    </>
   );
+  return to ? <Link to={to} className="stat-card stat-link">{body}</Link> : <div className="stat-card">{body}</div>;
 }
 
-// Search, filters and pages are handled by GET /api/tasks/my.
-// projects is null until loaded. Changing `version` reloads everything.
-export default function Overview({ user, version, projects, onOpenProject, onFocusProjects, onError }) {
+// Dashboard stats come from GET /api/dashboard/stats (all of the user's projects).
+// The list below is the user's own tasks (assigned or created), from GET /api/tasks/my.
+export default function Overview({ user, onError }) {
+  const navigate = useNavigate();
+  const [stats, setStats] = useState(null);
+  const [projects, setProjects] = useState(null);
+  const [myTotal, setMyTotal] = useState(null); // the user's task count without filters
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [stats, setStats] = useState({ status: "loading", total: 0, inProgress: 0 });
   const [list, setList] = useState({ status: "loading", items: [], total: 0, page: 0, pages: 0 });
-  const listHeading = useRef(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const listRequest = useRef(0); // ignores responses that a newer request has replaced
   const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value }));
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.get("/dashboard/stats"), api.get("/projects"), api.get("/tasks/my", { params: { limit: 1 } })])
+      .then(([s, p, mine]) => {
+        if (cancelled) return;
+        setStats(s.data);
+        setProjects(p.data);
+        setMyTotal(mine.data.total);
+      })
+      .catch((err) => {
+        if (!cancelled) onError(formatError(err, "Failed to load the dashboard"));
+      });
+    return () => { cancelled = true; };
+  }, [onError]);
+
   const projectOptions = [
     { value: "", label: "All" },
-    ...(projects ?? [])
-      .map((p) => ({ value: String(p.id), label: p.name }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+    ...(projects ?? []).map((p) => ({ value: String(p.id), label: p.name })).sort((a, b) => a.label.localeCompare(b.label)),
   ];
-  // Falls back to "All" if the chosen project is gone
   const projectFilter = projectOptions.some((o) => o.value === filters.project) ? filters.project : "";
   const active = { ...filters, project: projectFilter };
   const filtersActive = Boolean(filters.search.trim() || filters.priority || filters.status || projectFilter);
-
-  // Unfiltered totals for the stat cards
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      api.get("/tasks/my", { params: { limit: 1 } }),
-      api.get("/tasks/my", { params: { limit: 1, status: "In Progress" } }),
-    ])
-      .then(([all, inProgress]) => {
-        if (!cancelled) setStats({ status: "ready", total: all.data.total, inProgress: inProgress.data.total });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setStats({ status: "error", total: 0, inProgress: 0 });
-        onError(formatError(err, "Failed to load your tasks"));
-      });
-    return () => { cancelled = true; };
-  }, [version, onError]);
 
   // Loads one page; page 1 replaces the list, later pages are appended ("Load more")
   const loadList = useCallback(async (f, page) => {
@@ -102,39 +105,34 @@ export default function Overview({ user, version, projects, onOpenProject, onFoc
       250
     );
     return () => clearTimeout(timer);
-  }, [filters.search, filters.priority, filters.status, projectFilter, version, loadList]);
+  }, [filters.search, filters.priority, filters.status, projectFilter, loadList]);
 
-  // The other filters are cleared too, so the list always matches the number on the card
-  const showTasks = (statusFilter) => {
-    setFilters({ ...NO_FILTERS, status: statusFilter });
-    listHeading.current.focus({ preventScroll: true });
-    listHeading.current.scrollIntoView({ block: "start" });
+  const loadMore = async () => {
+    setLoadingMore(true);
+    await loadList(active, list.page + 1);
+    setLoadingMore(false);
   };
 
-  const statsReady = stats.status === "ready";
-  const listReady = list.status === "ready";
+  const value = (n) => (stats ? n : "–");
 
   return (
     <div className="overview">
       <h2>Welcome back, {user.name}</h2>
       <p className="muted">Here is your progress overview for today.</p>
 
-      <div className="stats">
-        <StatCard icon="tasks" label="My Tasks" value={statsReady ? stats.total : "–"} onClick={() => showTasks("")} />
-        <StatCard
-          icon="progress"
-          label="In Progress"
-          value={statsReady ? stats.inProgress : "–"}
-          onClick={() => showTasks("In Progress")}
-        />
-        <StatCard icon="projects" label="Projects" value={projects ? projects.length : "–"} onClick={onFocusProjects} />
+      <div className="stats" aria-label="Project statistics">
+        <StatCard icon="projects" label="Total Projects" value={value(stats?.total_projects)} to="/projects" />
+        <StatCard icon="active" label="Active Projects" value={value(stats?.active_projects)} to="/projects" />
+        <StatCard icon="tasks" label="Total Tasks" value={value(stats?.total_tasks)} />
+        <StatCard icon="completed" label="Completed Tasks" value={value(stats?.completed_tasks)} />
+        <StatCard icon="pending" label="Pending Tasks" value={value(stats?.pending_tasks)} />
       </div>
 
-      <h3 ref={listHeading} tabIndex={-1}>
+      <h3>
         My Tasks
-        {filtersActive && listReady && statsReady && <span className="count"> {list.total} of {stats.total}</span>}
+        {filtersActive && list.status === "ready" && myTotal !== null && <span className="count"> {list.total} of {myTotal}</span>}
       </h3>
-      {statsReady && stats.total > 0 && (
+      {myTotal > 0 && (
         <SearchBar
           value={filters.search}
           onChange={setFilter("search")}
@@ -147,11 +145,11 @@ export default function Overview({ user, version, projects, onOpenProject, onFoc
           ]}
         />
       )}
-      {list.status === "loading" && <p className="empty">Loading tasks...</p>}
+      {list.status === "loading" && <PageLoading text="Loading tasks..." />}
       {list.status === "error" && <p className="empty">Your tasks could not be loaded.</p>}
-      {listReady && list.total === 0 && (
+      {list.status === "ready" && list.total === 0 && (
         <p className="empty">
-          {filtersActive ? "No matching tasks" : "No tasks are assigned to you or created by you yet."}
+          {filtersActive ? "No matching tasks" : <>No tasks are assigned to you or created by you yet. <Link to="/projects">Open a project</Link> to add one.</>}
         </p>
       )}
       {list.items.length > 0 && (
@@ -159,7 +157,7 @@ export default function Overview({ user, version, projects, onOpenProject, onFoc
           {list.items.map((t) => (
             <li key={t.id} className="my-task-row">
               {/* This button covers the whole row (see Dashboard.css) */}
-              <button type="button" className="my-task-title" onClick={() => onOpenProject(t.project_id)}>{t.title}</button>
+              <button type="button" className="my-task-title" onClick={() => navigate(`/tasks/${t.id}`)}>{t.title}</button>
               <div className="my-task-meta">
                 {t.assigned_to_me && <span className="relation-tag">Assigned to me</span>}
                 {t.created_by_me && <span className="relation-tag">Created by me</span>}
@@ -167,7 +165,7 @@ export default function Overview({ user, version, projects, onOpenProject, onFoc
                   type="button"
                   className="project-badge"
                   aria-label={`Open project ${t.project_name}`}
-                  onClick={() => onOpenProject(t.project_id)}
+                  onClick={() => navigate(`/projects/${t.project_id}`)}
                 >
                   {t.project_name}
                 </button>
@@ -181,10 +179,10 @@ export default function Overview({ user, version, projects, onOpenProject, onFoc
           ))}
         </ul>
       )}
-      {listReady && list.page < list.pages && (
+      {list.status === "ready" && list.page < list.pages && (
         <div className="load-more">
           <span className="muted">Showing {list.items.length} of {list.total}</span>
-          <button type="button" className="btn" onClick={() => loadList(active, list.page + 1)}>Load more</button>
+          <Button loading={loadingMore} onClick={loadMore}>Load more</Button>
         </div>
       )}
     </div>

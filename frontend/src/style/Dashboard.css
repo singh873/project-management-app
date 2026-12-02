@@ -1,4 +1,5 @@
-/* Dashboard page only. Theme colors and shared controls are in App.css. */
+/* Signed-in pages (header, Overview, Project Details). Theme colors and shared controls are in App.css;
+   Projects.css and TaskDetail.css hold the styles of those pages. */
 
 /* --- Header and messages --- */
 .dashboard .topbar {
@@ -15,15 +16,17 @@
 
 .dashboard .topbar-user { display: flex; align-items: center; gap: 12px; }
 
-.dashboard .project-edit:hover { color: var(--primary-text); }
+.dashboard .brand { color: inherit; text-decoration: none; }
 
-/* --- Layout --- */
+/* --- Layout: projects sidebar on the left, page on the right --- */
 .dashboard .layout {
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
   align-items: start;
   gap: 24px;
 }
+
+.dashboard .page { min-width: 0; }
 
 .dashboard .sidebar {
   padding: 16px;
@@ -32,16 +35,27 @@
   background: var(--panel);
 }
 
-.dashboard .sidebar h2 { margin-bottom: 10px; }
-
-.dashboard .project-list,
-.dashboard .member-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.dashboard .overview-link {
+  display: block;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.dashboard .project-list { margin-top: 12px; }
+.dashboard .overview-link:hover { background: var(--surface); }
+.dashboard .overview-link.active { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+
+.dashboard .sidebar-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.dashboard .sidebar-heading a { color: var(--primary-text); font-size: 13px; }
+.dashboard .sidebar-create { align-items: flex-start; margin-bottom: 10px; }
+.dashboard .sidebar-create .field-stack { flex: 1; }
+.dashboard .sidebar .search-bar { margin-bottom: 0; }
+.dashboard .sidebar .empty { margin-top: 10px; }
+.dashboard .sidebar .page-loading { padding: 16px 0; }
+
+.dashboard .project-list { margin: 12px 0 0; padding: 0; list-style: none; }
 
 .dashboard .project-list li {
   display: flex;
@@ -52,29 +66,40 @@
 
 .dashboard .project-list li + li { margin-top: 4px; }
 .dashboard .project-list li:hover { background: var(--surface); }
-.dashboard .project-list li.active { background: var(--primary); }
-.dashboard .project-list li.active .project-name { color: var(--on-primary); font-weight: 600; }
-.dashboard .project-list li.active .btn-icon { color: var(--on-primary); }
-.dashboard .project-list li.active :focus-visible { outline-color: var(--ink); }
+.dashboard .project-list li:has(.project-name.active) { background: var(--primary); }
+.dashboard .project-list li:has(.project-name.active) .btn-icon { color: var(--on-primary); }
+.dashboard .project-list li:has(.project-name.active) :focus-visible { outline-color: var(--ink); }
 
-/* Edit and trash icons appear on hover or keyboard focus, and always on touch screens. */
+.dashboard .project-name {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.dashboard .project-name.active { color: var(--on-primary); font-weight: 600; }
+.dashboard .project-edit:hover { color: var(--primary-text); }
+
+/* Edit and trash icons appear on hover or keyboard focus, and always on touch screens */
 @media (hover: hover) {
   .dashboard .project-action { opacity: 0; }
   .dashboard .project-list li:hover .project-action,
   .dashboard .project-list li:focus-within .project-action { opacity: 1; }
 }
 
-.dashboard .project-name {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+.dashboard .breadcrumb { margin-bottom: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.dashboard .breadcrumb a { color: var(--primary-text); }
+
+.dashboard .page-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+
+.dashboard .not-found { max-width: 520px; }
+
+.dashboard .member-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .dashboard .project-header {
@@ -88,30 +113,15 @@
 
 .dashboard .project-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .dashboard .project-info p { margin-top: 4px; white-space: pre-line; }
+.dashboard .project-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* --- Overview (no project selected) --- */
-.dashboard .overview-link {
-  width: 100%;
-  margin-bottom: 14px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dashboard .overview-link:hover { background: var(--surface); }
-.dashboard .overview-link.active { background: var(--primary); color: var(--on-primary); font-weight: 600; }
-
+/* --- Overview --- */
 .dashboard .overview h2 { font-size: 22px; overflow-wrap: anywhere; }
 .dashboard .overview > h3 { margin-bottom: 10px; }
 
 .dashboard .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 14px;
   margin: 18px 0 24px;
 }
@@ -121,7 +131,7 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -131,7 +141,8 @@
   background: var(--panel);
 }
 
-.dashboard .stat-card:hover { border-color: var(--primary); }
+.dashboard .stat-link { cursor: pointer; }
+.dashboard .stat-link:hover { border-color: var(--primary); }
 .dashboard .stat-card svg { flex: none; color: var(--primary-text); }
 .dashboard .stat-card span { display: block; }
 .dashboard .stat-value { color: var(--primary-text); font-size: 26px; font-weight: 600; line-height: 1.2; }
@@ -232,7 +243,8 @@
   margin-top: 14px;
 }
 
-.dashboard .board-summary { margin: -8px 0 12px; }
+.dashboard .board-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: -8px 0 12px; }
+.dashboard .board-busy { display: inline-flex; align-items: center; gap: 6px; }
 
 /* --- Members --- */
 .dashboard .members {
@@ -268,7 +280,8 @@
   font-weight: 600;
 }
 
-.dashboard .members .inline-form input { flex: none; width: 90px; }
+.dashboard .member-form { align-items: flex-start; }
+.dashboard .members .inline-form input { flex: none; width: 240px; max-width: 100%; }
 
 .dashboard .add-task { margin-bottom: 18px; }
 
@@ -282,8 +295,7 @@
 
 .dashboard .search-bar input { flex: 1 1 160px; }
 .dashboard .search-bar input:focus { border-color: var(--primary); }
-.dashboard .sidebar .search-bar { margin-top: 12px; }
-.dashboard .content .search-bar { margin-bottom: 18px; }
+.dashboard .page .search-bar { margin-bottom: 18px; }
 
 .dashboard .search-filter {
   display: flex;
@@ -366,6 +378,9 @@
   -webkit-line-clamp: 3;
 }
 
+.dashboard .task-title a { color: var(--ink); text-decoration: none; }
+.dashboard .task-title a:hover { color: var(--primary-text); text-decoration: underline; }
+
 .dashboard .task-assignee { margin-top: 8px; font-size: 13px; }
 
 .dashboard .task-actions {
@@ -404,7 +419,8 @@
 }
 
 @media (max-width: 480px) {
-  .dashboard .stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .dashboard .add-task { flex-wrap: wrap; }
-  .dashboard .add-task input { flex-basis: 100%; }
+  .dashboard .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dashboard .member-form { width: 100%; }
+  .dashboard .member-form .field-stack { flex: 1; }
+  .dashboard .members .inline-form input { width: 100%; }
 }

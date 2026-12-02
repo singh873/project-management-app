@@ -1,16 +1,24 @@
 import { useState } from "react";
+import FieldError from "./FieldError";
+import { Button } from "./Spinner";
+import { collectErrors, fieldProps, maxLength, required } from "../utils/validation";
 
+// Creates or edits a task. onSubmit returns a promise; the button shows a spinner meanwhile.
 export default function TaskForm({ task, initialTitle = "", members, onSubmit, onCancel }) {
   const [title, setTitle] = useState(task?.title ?? initialTitle);
   const [description, setDescription] = useState(task?.description ?? "");
   const [priority, setPriority] = useState(task?.priority ?? "Medium");
   const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [assigneeId, setAssigneeId] = useState(task?.assignee_id ? String(task.assignee_id) : "");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || saving) return;
+    if (saving) return;
+    const found = collectErrors({ title: required(title, "Title") || maxLength(title, 200, "Title") });
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setSaving(true);
     await onSubmit({
       title: title.trim(),
@@ -25,10 +33,16 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
   const assigneeListed = !assigneeId || members.some((m) => String(m.id) === assigneeId);
 
   return (
-    <form className="form" onSubmit={handleSubmit}>
+    <form className="form" onSubmit={handleSubmit} noValidate>
       <label>
         Title
-        <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} required autoFocus />
+        <input
+          {...fieldProps("task-title", errors.title)}
+          value={title}
+          onChange={(e) => { setTitle(e.target.value); setErrors({}); }}
+          autoFocus
+        />
+        <FieldError id="task-title" message={errors.title} />
       </label>
       <label>
         Description
@@ -59,10 +73,10 @@ export default function TaskForm({ task, initialTitle = "", members, onSubmit, o
         </select>
       </label>
       <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>
+        <button type="button" className="btn" disabled={saving} onClick={onCancel}>Cancel</button>
+        <Button type="submit" className="btn btn-primary" loading={saving}>
           {task ? "Save changes" : "Create task"}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -4,6 +4,10 @@ export const formatDay = (day) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
 
+// created_at / updated_at are UTC timestamps from the API, shown in the viewer's local time
+export const formatDateTime = (iso) =>
+  iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+
 const todayString = () => {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
