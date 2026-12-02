@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Table, Text, func
+from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Table, Text, func
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -75,7 +75,7 @@ class Task(Base):
     issue_type = Column(String(20), default="Task", nullable=False)
     status = Column(String(20), default="Todo", nullable=False, index=True)
     priority = Column(String(20), default="Medium", nullable=False, index=True)
-    due_date = Column(DateTime, nullable=True)
+    due_date = Column(Date, nullable=True)
 
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     assignee_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)

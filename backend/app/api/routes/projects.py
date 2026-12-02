@@ -3,12 +3,12 @@ from typing import List
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.params import DbId
-from app.api.presenters import project_out
+from app.api.params import DbId, PageNumber, PageSize, Search
+from app.api.presenters import page_of, project_out
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.models import User
-from app.schemas.common import MessageResponse
+from app.schemas.common import MessageResponse, Page
 from app.schemas.project import MemberAdd, ProjectCreate, ProjectResponse, ProjectUpdate
 from app.schemas.user import UserResponse
 from app.services import project_service
@@ -21,9 +21,16 @@ def create_project(data: ProjectCreate, db: Session = Depends(get_db), user: Use
     return project_out(user, project_service.create_project(db, user, data))
 
 
-@router.get("", response_model=List[ProjectResponse])
-def list_projects(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return [project_out(user, p) for p in project_service.list_projects(db, user)]
+@router.get("", response_model=Page[ProjectResponse])
+def list_projects(
+    q: Search = None,
+    page: PageNumber = 1,
+    limit: PageSize = 20,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Projects the user may view, oldest first. Search matches name and description."""
+    projects, total = project_service.list_projects_page(db, user, q, page, limit)
+    return page_of([project_out(user, p) for p in projects], total, page, limit)
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)

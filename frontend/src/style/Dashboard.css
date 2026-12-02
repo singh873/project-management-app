@@ -53,6 +53,8 @@
 .dashboard .sidebar-create .field-stack { flex: 1; }
 .dashboard .sidebar .search-bar { margin-bottom: 0; }
 .dashboard .sidebar .empty { margin-top: 10px; }
+.dashboard .sidebar-more { margin-top: 10px; font-size: 13px; }
+.dashboard .sidebar-more a { color: var(--primary-text); }
 .dashboard .sidebar .page-loading { padding: 16px 0; }
 
 .dashboard .project-list { margin: 12px 0 0; padding: 0; list-style: none; }

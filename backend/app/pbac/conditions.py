@@ -43,12 +43,21 @@ def _filled(value):
     return value is not None and (not isinstance(value, str) or value.strip() != "")
 
 
+# Details a task needs before it can be Completed, as (field, name shown to users)
+REQUIRED_DETAILS = (("title", "title"), ("description", "description"), ("priority", "priority"), ("due_date", "due date"))
+
+
+def missing_for_completion(task) -> list:
+    """What a task still needs before it can be Completed. Empty when nothing is missing.
+    The task:complete policy uses the same checks (task_has_assignee + task_details_complete)."""
+    missing = [] if task.assignee_id is not None else ["assignee"]
+    return missing + [name for field, name in REQUIRED_DETAILS if not _filled(getattr(task, field))]
+
+
 def task_details_complete(user, ctx, config):
     """Title, description, priority and due date are all filled in."""
     task = ctx.task
-    return task is not None and all(
-        _filled(getattr(task, field)) for field in ("title", "description", "priority", "due_date")
-    )
+    return task is not None and all(_filled(getattr(task, field)) for field, _ in REQUIRED_DETAILS)
 
 
 CONDITIONS = {

@@ -17,7 +17,7 @@ import { fieldProps, maxLength, required } from "../utils/validation";
 
 // Left sidebar: Overview link, create a project, search, and the project list with edit/delete.
 // `projects` is shared with the pages through AppLayout; reload() refreshes it everywhere.
-export default function ProjectSidebar({ projects, error, reload }) {
+export default function ProjectSidebar({ projects, total, error, reload }) {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -132,6 +132,9 @@ export default function ProjectSidebar({ projects, error, reload }) {
       </ul>
       {projects?.length === 0 && <p className="empty">No projects yet</p>}
       {projects?.length > 0 && visible.length === 0 && <p className="empty">No matching projects</p>}
+      {projects && total > projects.length && (
+        <p className="muted sidebar-more">Showing {projects.length} of {total}. <Link to="/projects">See all projects</Link></p>
+      )}
 
       {editing && (
         <Modal title="Edit project" error={editError} onClose={() => setEditing(null)}>

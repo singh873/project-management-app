@@ -8,6 +8,11 @@ import ProjectsPage from "./pages/ProjectsPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import TaskDetailPage from "./pages/TaskDetailPage";
 
+// Login and register are for signed-out users; a stale token is cleared by the 401 handler in api.js
+function GuestOnly({ children }) {
+  return localStorage.getItem("token") ? <Navigate to="/" replace /> : children;
+}
+
 // Remounts the page when :id changes, so its state never mixes two projects or tasks
 function ById({ page: Page }) {
   const { id } = useParams();
@@ -19,8 +24,8 @@ export default function App() {
     <ToastProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+          <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
           <Route element={<AppLayout />}>
             <Route index element={<OverviewPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

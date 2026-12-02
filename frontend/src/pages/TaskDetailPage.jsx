@@ -10,6 +10,7 @@ import useConfirm from "../hooks/useConfirm";
 import { formatDateTime, formatDay, isOverdue } from "../utils/dates";
 import formatError from "../utils/formatError";
 import can from "../utils/permissions";
+import { describeMissing } from "../utils/completion";
 import "../style/TaskDetail.css";
 
 // /tasks/:id — every field of one task, its timestamps, and the actions the user is allowed to take
@@ -122,6 +123,9 @@ export default function TaskDetailPage({ id }) {
         )}
         {canUpdate && <button type="button" className="btn" onClick={() => { setEditError(""); setEditing(true); }}>Edit task</button>}
         {canDelete && <button type="button" className="btn btn-danger-text" onClick={remove}>Delete task</button>}
+        {canUpdate && task.status !== "Completed" && !can(task, "task:complete") && task.missing_for_completion?.length > 0 && (
+          <p className="completion-hint" role="note">To mark this task Completed, add {describeMissing(task)}.</p>
+        )}
         {!canUpdate && !canDelete && (
           <p className="muted">Only the task&apos;s creator or assignee can change it, and only the project owner can delete it while it is in Todo.</p>
         )}

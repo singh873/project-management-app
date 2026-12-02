@@ -13,14 +13,17 @@ import "../style/Dashboard.css";
 export default function AppLayout() {
   const [user, setUser] = useState(null);
   const [error, setError] = useState("");
-  const [projects, setProjects] = useState(null); // null while loading
+  const [projects, setProjects] = useState(null); // the first 100; null while loading
+  const [projectsTotal, setProjectsTotal] = useState(0);
   const [projectsError, setProjectsError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const navigate = useNavigate();
 
   const reloadProjects = useCallback(async () => {
     try {
-      setProjects((await api.get("/projects")).data);
+      const page = (await api.get("/projects", { params: { limit: 100 } })).data;
+      setProjects(page.items);
+      setProjectsTotal(page.total);
       setProjectsError("");
     } catch (err) {
       setProjectsError(formatError(err, "Failed to load projects"));
@@ -67,7 +70,7 @@ export default function AppLayout() {
       {error && <div className="banner banner-error" role="alert">{error}</div>}
       {user && (
         <div className="layout">
-          <ProjectSidebar projects={projects} error={projectsError} reload={reloadProjects} />
+          <ProjectSidebar projects={projects} total={projectsTotal} error={projectsError} reload={reloadProjects} />
           <main className="page">
             <Outlet context={{ user, projects, reloadProjects }} />
           </main>

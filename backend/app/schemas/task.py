@@ -47,6 +47,8 @@ class TaskResponse(BaseModel):
     created_by: int
     assignee_id: Optional[int]
     project_name: Optional[str] = None
+    # What the task still needs before it can be Completed (empty when nothing is missing)
+    missing_for_completion: List[str] = []
     created_at: Optional[UtcDateTime] = None
     updated_at: Optional[UtcDateTime] = None
     # Actions the current user may take, from the PBAC engine

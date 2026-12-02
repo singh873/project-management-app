@@ -85,6 +85,11 @@ def authorize(user, action: str, resource=None) -> None:
         raise AuthorizationError(policy.get("deny_message", "Permission denied"))
 
 
+def is_superuser(user) -> bool:
+    """True for users listed under "superusers" in policies.json."""
+    return CONDITIONS["superuser"](user, _context(None), CONFIG)
+
+
 def project_actions(user, project) -> list:
     return [a for a in PROJECT_ACTIONS if is_allowed(user, a, project)]
 

@@ -2,29 +2,17 @@ from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 from sqlalchemy import or_
-from sqlalchemy.orm import Query, Session
+from sqlalchemy.orm import Query, Session, contains_eager, selectinload
 
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.models.models import Project, Task, User
 from app.pbac.engine import authorize, is_allowed
 from app.schemas.task import TaskCreate, TaskFilters, TaskUpdate
 from app.services.project_service import get_project
+from app.services.search import search as _search
 
 # Fields the completion policy looks at, read from the stored task before a change is applied
 TASK_FIELDS = ("title", "description", "status", "priority", "due_date", "assignee_id", "created_by")
-
-
-def _contains(text: str) -> str:
-    """LIKE pattern for a plain-text search: % and _ in the text are matched literally."""
-    escaped = text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
-
-def _search(query: Query, q: Optional[str], *columns) -> Query:
-    if q and q.strip():
-        pattern = _contains(q)
-        query = query.filter(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
-    return query
 
 
 def _filter(query: Query, filters: TaskFilters) -> Query:
@@ -75,7 +63,13 @@ def list_my_tasks(db: Session, user: User, filters: TaskFilters, page: int, limi
     Visibility is decided by the policy engine for each task. The candidates are only this user's
     own tasks, so filtering them in Python before paginating stays small.
     """
-    query = db.query(Task).join(Project).filter(or_(Task.assignee_id == user.id, Task.created_by == user.id))
+    # Each task's project and its members are loaded with the tasks, not one query per task
+    query = (
+        db.query(Task)
+        .join(Project)
+        .options(contains_eager(Task.project).selectinload(Project.members))
+        .filter(or_(Task.assignee_id == user.id, Task.created_by == user.id))
+    )
     query = _filter(_search(query, filters.q, Task.title, Task.description, Project.name), filters)
     query = query.order_by(Task.status == "Completed", Task.due_date.is_(None), Task.due_date, Task.id)
     visible = [t for t in query.all() if is_allowed(user, "task:view", t)]

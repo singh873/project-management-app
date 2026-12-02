@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import api from "../api";
 import EditIcon from "../components/EditIcon";
@@ -12,23 +12,66 @@ import TrashIcon from "../components/TrashIcon";
 import useConfirm from "../hooks/useConfirm";
 import { formatDateTime } from "../utils/dates";
 import formatError from "../utils/formatError";
-import matches from "../utils/matches";
 import can from "../utils/permissions";
 import { collectErrors, description as checkDescription, fieldProps, maxLength, required } from "../utils/validation";
 import "../style/Projects.css";
 
+const PAGE_SIZE = 20;
+const EMPTY = { status: "loading", items: [], total: 0, page: 0, pages: 0 };
+
+// /projects: search and pages come from GET /api/projects. Changes also refresh the sidebar list.
 export default function ProjectsPage() {
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
-  const { projects, reloadProjects } = useOutletContext(); // shared with the sidebar; null while loading
+  const { reloadProjects } = useOutletContext();
+  const [list, setList] = useState(EMPTY);
+  const [search, setSearch] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [errors, setErrors] = useState({});
   const [creating, setCreating] = useState(false);
-  const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null);
   const [editError, setEditError] = useState("");
+  const request = useRef(0); // ignores responses that a newer request has replaced
+
+  // Loads pages 1..pageCount for the search text
+  const load = useCallback(async (q, pageCount = 1) => {
+    const id = ++request.current;
+    const params = { limit: PAGE_SIZE };
+    if (q.trim()) params.q = q.trim();
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: pageCount }, (_, i) => api.get("/projects", { params: { ...params, page: i + 1 } }))
+      );
+      if (id !== request.current) return;
+      const last = responses[responses.length - 1].data;
+      setList({ status: "ready", items: responses.flatMap((r) => r.data.items), total: last.total, page: pageCount, pages: last.pages });
+    } catch (err) {
+      if (id !== request.current) return;
+      setList((prev) => ({ ...prev, status: "ready" }));
+      setError(formatError(err, "Failed to load projects"));
+    }
+  }, []);
+
+  // Typing is debounced so each keystroke is not a request
+  useEffect(() => {
+    const timer = setTimeout(() => load(search), 250);
+    return () => clearTimeout(timer);
+  }, [search, load]);
+
+  // After a change: reload the pages shown here, and the sidebar
+  const refresh = () => {
+    load(search, Math.max(1, list.page));
+    reloadProjects();
+  };
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    await load(search, list.page + 1);
+    setLoadingMore(false);
+  };
 
   const createProject = async (e) => {
     e.preventDefault();
@@ -40,11 +83,15 @@ export default function ProjectsPage() {
     setError("");
     try {
       const res = await api.post("/projects", { name: name.trim(), description });
-      await reloadProjects();
       setName("");
       setDescription("");
-      setSearch(""); // make sure the new project is visible
       toast(`Project "${res.data.name}" created`);
+      if (search) {
+        setSearch(""); // the search effect reloads the list, so the new project is visible
+        reloadProjects();
+      } else {
+        refresh();
+      }
     } catch (err) {
       setError(formatError(err, "Failed to create project"));
     }
@@ -55,9 +102,9 @@ export default function ProjectsPage() {
     setEditError("");
     try {
       await api.put(`/projects/${editing.id}`, data);
-      reloadProjects();
       setEditing(null);
       toast("Project updated");
+      refresh();
     } catch (err) {
       setEditError(formatError(err, "Failed to update project"));
     }
@@ -70,18 +117,23 @@ export default function ProjectsPage() {
       confirmLabel: "Delete project",
       action: async () => {
         await api.delete(`/projects/${project.id}`);
-        reloadProjects();
         toast(`Project "${project.name}" deleted`);
+        refresh();
       },
     });
 
-  const visible = (projects ?? []).filter((p) => matches(p.name, search) || matches(p.description, search));
+  const searching = Boolean(search.trim());
+  const ready = list.status === "ready";
 
   return (
     <div className="projects-page">
       <div className="page-header">
         <h2>Projects</h2>
-        {projects && <span className="muted">{projects.length} {projects.length === 1 ? "project" : "projects"}</span>}
+        {ready && (
+          <span className="muted">
+            {searching ? `${list.total} matching` : `${list.total} ${list.total === 1 ? "project" : "projects"}`}
+          </span>
+        )}
       </div>
       {error && <div className="banner banner-error" role="alert">{error}</div>}
 
@@ -109,16 +161,15 @@ export default function ProjectsPage() {
         <Button type="submit" className="btn btn-primary" loading={creating}>Create project</Button>
       </form>
 
-      {projects?.length > 0 && <SearchBar value={search} onChange={setSearch} placeholder="Search projects" />}
+      {(searching || list.total > 0) && <SearchBar value={search} onChange={setSearch} placeholder="Search projects" />}
 
-      {projects === null && <PageLoading text="Loading projects..." />}
-      {projects?.length === 0 && !error && (
-        <p className="empty">No projects yet. Create your first project above.</p>
+      {list.status === "loading" && <PageLoading text="Loading projects..." />}
+      {ready && list.total === 0 && !error && (
+        <p className="empty">{searching ? "No matching projects" : "No projects yet. Create your first project above."}</p>
       )}
-      {projects?.length > 0 && visible.length === 0 && <p className="empty">No matching projects</p>}
 
       <ul className="project-grid">
-        {visible.map((p) => (
+        {list.items.map((p) => (
           <li key={p.id} className="project-card">
             <h3><Link to={`/projects/${p.id}`}>{p.name}</Link></h3>
             {p.description && <p className="project-desc">{p.description}</p>}
@@ -140,6 +191,12 @@ export default function ProjectsPage() {
           </li>
         ))}
       </ul>
+      {ready && list.page < list.pages && (
+        <div className="load-more">
+          <span className="muted">Showing {list.items.length} of {list.total}</span>
+          <Button loading={loadingMore} onClick={loadMore}>Load more</Button>
+        </div>
+      )}
 
       {editing && (
         <Modal title="Edit project" error={editError} onClose={() => setEditing(null)}>

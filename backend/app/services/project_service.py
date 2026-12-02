@@ -1,12 +1,13 @@
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.models.models import Project, User
-from app.pbac.engine import authorize, is_allowed
+from app.pbac.engine import authorize, is_allowed, is_superuser
 from app.schemas.project import ProjectCreate, ProjectUpdate
+from app.services.search import search
 
 
 def get_project(db: Session, project_id: int) -> Project:
@@ -26,8 +27,24 @@ def create_project(db: Session, user: User, data: ProjectCreate) -> Project:
     return project
 
 
-def list_projects(db: Session, user: User) -> List[Project]:
-    return [p for p in db.query(Project).order_by(Project.id).all() if is_allowed(user, "project:view", p)]
+def list_projects(db: Session, user: User, q: Optional[str] = None) -> List[Project]:
+    """Every project the user may view, oldest first, optionally filtered by name or description.
+
+    The policy engine decides visibility for each project. As an optimization, the SQL query first
+    narrows the rows to projects the user is a member of, because project:view requires membership
+    (or superuser). If that policy changes, update this filter too. Members are loaded in one extra
+    query (selectinload), so the policy checks do not query once per project.
+    """
+    query = db.query(Project).options(selectinload(Project.members))
+    if not is_superuser(user):
+        query = query.filter(Project.members.any(User.id == user.id))
+    query = search(query, q, Project.name, Project.description)
+    return [p for p in query.order_by(Project.id).all() if is_allowed(user, "project:view", p)]
+
+
+def list_projects_page(db: Session, user: User, q: Optional[str], page: int, limit: int) -> Tuple[List[Project], int]:
+    projects = list_projects(db, user, q)
+    return projects[(page - 1) * limit: page * limit], len(projects)
 
 
 def view_project(db: Session, user: User, project_id: int) -> Project:

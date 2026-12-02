@@ -52,11 +52,11 @@ export default function Overview({ user, onError }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.get("/dashboard/stats"), api.get("/projects"), api.get("/tasks/my", { params: { limit: 1 } })])
+    Promise.all([api.get("/dashboard/stats"), api.get("/projects", { params: { limit: 100 } }), api.get("/tasks/my", { params: { limit: 1 } })])
       .then(([s, p, mine]) => {
         if (cancelled) return;
         setStats(s.data);
-        setProjects(p.data);
+        setProjects(p.data.items);
         setMyTotal(mine.data.total);
       })
       .catch((err) => {
