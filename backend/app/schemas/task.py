@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import date
 from typing import List, Literal, Optional
 
@@ -58,13 +57,3 @@ class TaskResponse(BaseModel):
 class MyTaskResponse(TaskResponse):
     assigned_to_me: bool
     created_by_me: bool
-
-
-@dataclass
-class TaskFilters:
-    """Search and filters for task lists. None means "do not filter"."""
-    q: Optional[str] = None
-    status: Optional[str] = None
-    priority: Optional[str] = None
-    assignee_id: Optional[int] = None
-    project_id: Optional[int] = None

@@ -2,108 +2,94 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
 import Modal from "../components/Modal";
-import { PageLoading, Spinner } from "../components/Spinner";
 import StatusSelect from "../components/StatusSelect";
 import TaskForm from "../components/TaskForm";
 import { useToast } from "../components/toast-context";
-import useConfirm from "../hooks/useConfirm";
 import { formatDateTime, formatDay, isOverdue } from "../utils/dates";
-import formatError from "../utils/formatError";
-import can from "../utils/permissions";
-import { describeMissing } from "../utils/completion";
 import "../style/TaskDetail.css";
 
-// /tasks/:id — every field of one task, its timestamps, and the actions the user is allowed to take
+// /tasks/:id: every field of one task and the actions the user may take
 export default function TaskDetailPage({ id }) {
-  const taskId = Number(id);
-  const validId = Number.isInteger(taskId) && taskId > 0;
-  const navigate = useNavigate();
-  const toast = useToast();
-  const [confirm, confirmDialog] = useConfirm();
   const [task, setTask] = useState(null);
   const [members, setMembers] = useState([]);
-  const [loadError, setLoadError] = useState(validId ? "" : "Task not found");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState("");
-  const [savingStatus, setSavingStatus] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const navigate = useNavigate();
+  const toast = useToast();
 
   useEffect(() => {
-    if (!validId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const t = (await api.get(`/tasks/${taskId}`)).data;
-        const m = (await api.get(`/projects/${t.project_id}/members`)).data;
-        if (cancelled) return;
-        setTask(t);
-        setMembers(m);
-      } catch (err) {
-        if (!cancelled) setLoadError(formatError(err, "Failed to load the task"));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [taskId, validId]);
-
-  const url = task && `/projects/${task.project_id}/tasks/${task.id}`;
-  const nameOf = (userId) => (userId ? members.find((m) => m.id === userId)?.name ?? `User #${userId}` : "Unassigned");
-
-  const changeStatus = async (status) => {
-    setSavingStatus(true);
-    setError("");
-    try {
-      setTask((await api.put(url, { status })).data);
-      toast(`Moved to ${status}`);
-    } catch (err) {
-      setError(formatError(err, "Failed to update the status"));
-    }
-    setSavingStatus(false);
-  };
-
-  const save = async (data) => {
-    setEditError("");
-    try {
-      setTask((await api.put(url, data)).data);
-      setEditing(false);
-      toast("Task updated");
-    } catch (err) {
-      setEditError(formatError(err, "Failed to update the task"));
-    }
-  };
-
-  const remove = () =>
-    confirm({
-      title: "Delete task?",
-      message: `"${task.title}" will be deleted. This cannot be undone.`,
-      confirmLabel: "Delete task",
-      action: async () => {
-        await api.delete(url);
-        toast("Task deleted");
-        navigate(`/projects/${task.project_id}`);
-      },
-    });
+    api.get(`/tasks/${id}`)
+      .then((res) => {
+        setTask(res.data);
+        return api.get(`/projects/${res.data.project_id}/members`);
+      })
+      .then((res) => setMembers(res.data))
+      .catch((err) => setLoadError(err.response.status === 422 ? "Task not found" : err.response.data?.detail || "Failed to load the task"));
+  }, [id]);
 
   if (loadError) {
     return (
       <div className="not-found">
-        <div className="banner banner-error" role="alert">{loadError}</div>
+        <p className="banner banner-error">{loadError}</p>
         <Link to="/">Back to overview</Link>
       </div>
     );
   }
-  if (!task) return <PageLoading text="Loading task..." />;
+  if (!task) return <p className="page-loading">Loading task...</p>;
 
-  const canUpdate = can(task, "task:update");
-  const canDelete = can(task, "task:delete");
+  const url = `/projects/${task.project_id}/tasks/${task.id}`;
+  const nameOf = (userId) => (userId ? members.find((m) => m.id === userId)?.name ?? `User #${userId}` : "Unassigned");
+  const canUpdate = task.allowed_actions?.includes("task:update");
+  const canDelete = task.allowed_actions?.includes("task:delete");
+  const blocked = task.status !== "Completed" && !task.allowed_actions?.includes("task:complete") && task.missing_for_completion?.length > 0;
   const overdue = isOverdue(task);
+  const dueText = task.due_date ? `${formatDay(task.due_date)}${overdue ? " (overdue)" : ""}` : "No due date";
+
+  const changeStatus = (status) => {
+    setSaving(true);
+    api.put(url, { status })
+      .then((res) => {
+        setTask(res.data);
+        setError("");
+        toast(`Moved to ${status}`);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to update the status"))
+      .finally(() => setSaving(false));
+  };
+
+  const save = (data) =>
+    api.put(url, data)
+      .then((res) => {
+        setTask(res.data);
+        setEditing(false);
+        toast("Task updated");
+      })
+      .catch((err) => setEditError(err.response?.data?.detail || "Failed to update the task"));
+
+  const remove = () => {
+    if (!window.confirm(`Delete "${task.title}"? This cannot be undone.`)) return;
+    api.delete(url)
+      .then(() => {
+        toast("Task deleted");
+        navigate(`/projects/${task.project_id}`);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to delete the task"));
+  };
+
+  const openEdit = () => {
+    setEditError("");
+    setEditing(true);
+  };
 
   return (
     <div className="task-detail">
-      <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link> <span aria-hidden="true">/</span>{" "}
-        <Link to={`/projects/${task.project_id}`}>{task.project_name}</Link> <span aria-hidden="true">/</span> <span>{task.title}</span>
+      <nav className="breadcrumb">
+        <Link to="/projects">Projects</Link> / <Link to={`/projects/${task.project_id}`}>{task.project_name}</Link> / <span>{task.title}</span>
       </nav>
-      {error && <div className="banner banner-error" role="alert">{error}</div>}
+      {error && <p className="banner banner-error">{error}</p>}
 
       <div className="task-detail-header">
         <h2>{task.title}</h2>
@@ -113,22 +99,12 @@ export default function TaskDetailPage({ id }) {
         </div>
       </div>
 
-      <div className="task-detail-actions" aria-label="Task actions">
-        {canUpdate && (
-          <label className="status-control">
-            Status
-            <StatusSelect task={task} disabled={savingStatus} onChange={changeStatus} />
-            {savingStatus && <Spinner small />}
-          </label>
-        )}
-        {canUpdate && <button type="button" className="btn" onClick={() => { setEditError(""); setEditing(true); }}>Edit task</button>}
+      <div className="task-detail-actions">
+        {canUpdate && <label className="status-control">Status <StatusSelect task={task} disabled={saving} onChange={changeStatus} /></label>}
+        {canUpdate && <button type="button" className="btn" onClick={openEdit}>Edit task</button>}
         {canDelete && <button type="button" className="btn btn-danger-text" onClick={remove}>Delete task</button>}
-        {canUpdate && task.status !== "Completed" && !can(task, "task:complete") && task.missing_for_completion?.length > 0 && (
-          <p className="completion-hint" role="note">To mark this task Completed, add {describeMissing(task)}.</p>
-        )}
-        {!canUpdate && !canDelete && (
-          <p className="muted">Only the task&apos;s creator or assignee can change it, and only the project owner can delete it while it is in Todo.</p>
-        )}
+        {canUpdate && blocked && <p className="completion-hint">To mark this task Completed, add: {task.missing_for_completion.join(", ")}.</p>}
+        {!canUpdate && !canDelete && <p className="muted">Only the task's creator or assignee can change it, and only the project owner can delete it while it is in Todo.</p>}
       </div>
 
       <section className="task-detail-body">
@@ -140,12 +116,7 @@ export default function TaskDetailPage({ id }) {
         <div><dt>Project</dt><dd><Link to={`/projects/${task.project_id}`}>{task.project_name}</Link></dd></div>
         <div><dt>Assignee</dt><dd>{nameOf(task.assignee_id)}</dd></div>
         <div><dt>Created by</dt><dd>{nameOf(task.created_by)}</dd></div>
-        <div>
-          <dt>Due date</dt>
-          <dd className={overdue ? "due-overdue" : undefined}>
-            {task.due_date ? `${formatDay(task.due_date)}${overdue ? " (overdue)" : ""}` : "No due date"}
-          </dd>
-        </div>
+        <div><dt>Due date</dt><dd className={overdue ? "due-overdue" : undefined}>{dueText}</dd></div>
         <div><dt>Type</dt><dd>{task.issue_type}</dd></div>
         <div><dt>Created</dt><dd>{formatDateTime(task.created_at)}</dd></div>
         <div><dt>Last updated</dt><dd>{formatDateTime(task.updated_at)}</dd></div>
@@ -156,7 +127,6 @@ export default function TaskDetailPage({ id }) {
           <TaskForm task={task} members={members} onSubmit={save} onCancel={() => setEditing(false)} />
         </Modal>
       )}
-      {confirmDialog}
     </div>
   );
 }

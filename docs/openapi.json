@@ -53,6 +53,7 @@
           "Auth"
         ],
         "summary": "Login",
+        "description": "Unknown email and wrong password get the same message.",
         "operationId": "login_api_auth_login_post",
         "requestBody": {
           "content": {
@@ -146,6 +147,7 @@
           "Dashboard"
         ],
         "summary": "Get Stats",
+        "description": "Counts over the projects the user may view. Active = has a task that is not Completed.",
         "operationId": "get_stats_api_dashboard_stats_get",
         "responses": {
           "200": {

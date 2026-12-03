@@ -59,7 +59,7 @@ Register an account to try it.
 **Pages and UX**
 - Pages: Login, Register, Dashboard (`/`), Project Listing (`/projects`), Project Details (`/projects/:id`) and Task Details (`/tasks/:id`).
 - Form validation on the client, mirrored by the API.
-- Loading spinners, empty states, error banners, success toasts and confirmation dialogs.
+- Loading states, empty states, error banners, success toasts and confirmation before deletes.
 - Responsive layout with a projects sidebar on the left.
 - Buttons for actions you are not allowed to take are hidden. The API tells the UI what you may do (`allowed_actions`).
 
@@ -202,14 +202,14 @@ project-management-app/
 │   ├── app/
 │   │   ├── main.py            # app setup: exception handlers, request logging, CORS, routers
 │   │   ├── api/
-│   │   │   ├── routes/        # HTTP layer: auth, projects, tasks, dashboard
+│   │   │   ├── routes/        # endpoints with their logic and queries: auth, projects, tasks, dashboard
+│   │   │   ├── helpers.py     # small shared queries: lookups that 404, search, filters, visible projects
 │   │   │   ├── params.py      # shared query/path parameter types (paging, search, ids)
 │   │   │   └── presenters.py  # model → response, adds allowed_actions and missing_for_completion
-│   │   ├── services/          # business logic: auth, projects, tasks, dashboard, search
 │   │   ├── pbac/              # authorization layer: engine.py, conditions.py, policies.json
 │   │   ├── models/            # SQLAlchemy models
 │   │   ├── schemas/           # Pydantic request/response schemas and validation
-│   │   └── core/              # config, database, security (JWT, hashing), exceptions, logging, migrations
+│   │   └── core/              # config, database, security (JWT, hashing), admin setup, exceptions, logging, migrations
 │   ├── migrations/versions/   # Alembic migrations 0001 to 0005
 │   ├── tests/                 # pytest: test_unit.py, test_api.py, conftest.py
 │   ├── requirements.txt
@@ -220,9 +220,9 @@ project-management-app/
 │   └── src/
 │       ├── pages/             # one component per page
 │       ├── components/        # layout, sidebar, forms, modal, toasts, status select
-│       ├── hooks/, utils/     # confirm dialog, validation, dates, permissions
-│       ├── style/             # one CSS file per page
-│       └── api.js             # Axios client: adds the token, handles expired sessions
+│       ├── utils/dates.js     # due-date and timestamp formatting
+│       ├── style/             # shared theme (App.css) and page styles
+│       └── api.js             # Axios client: adds the token, plain-text errors, expired sessions
 ├── docs/openapi.json          # API schema (Swagger/OpenAPI), importable into Postman
 └── docker-compose.yml         # backend + frontend + database volume
 ```
@@ -231,14 +231,25 @@ project-management-app/
 
 A request passes through these layers in order:
 
-1. **Routes** (`app/api/routes`): parse and validate input with Pydantic schemas, call one service function, and shape the response with a presenter. They contain no business rules and no permission checks.
-2. **Services** (`app/services`): hold the business logic, such as the rule that an assignee must be a project member, or that removing a member unassigns their tasks. Before acting on a resource, a service calls `authorize(user, action, resource)`. Services query the database through the SQLAlchemy session. There is no separate repository layer: at this size, a repository would only wrap one-line queries.
-3. **PBAC** (`app/pbac`): decides whether the action is allowed. See [Authorization (PBAC)](#authorization-pbac).
-4. **Models** (`app/models`): SQLAlchemy models. The schema itself is owned by Alembic.
+1. **Routes** (`app/api/routes`): each endpoint function holds its own logic and queries.
+   - Input is validated by Pydantic schemas before the function runs.
+   - The function gets a database session with `db: Session = Depends(get_db)` and the user with `Depends(get_current_user)`.
+   - It applies the business rules, such as "an assignee must be a project member" or "removing a member unassigns their tasks", and shapes the response with a presenter.
+   - A few small queries that several routes need live in `app/api/helpers.py`, for example "load a project or return 404" and "the projects this user can see".
+   - There is no separate service or repository layer: at this size, each would only wrap a handful of queries, and keeping the logic next to the endpoint makes every request readable in one place.
+2. **PBAC** (`app/pbac`): decides whether an action is allowed.
+   - Routes never check ownership or membership themselves. Before acting on a resource, they call `authorize(user, action, resource)`.
+   - Authorization therefore stays in one dedicated layer, separate from the business logic. See [Authorization (PBAC)](#authorization-pbac).
+3. **Models** (`app/models`): SQLAlchemy models. The schema itself is owned by Alembic.
 
 **Cross-cutting concerns**
 
-- **Errors:** services raise typed errors (`BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`) and never deal with HTTP. Handlers in `main.py` turn them into the matching status code with `{"detail": "..."}`. Validation errors become 422 with the field-level details. Any unexpected exception is logged with its traceback and returned as a plain JSON 500, so no internals leak to the client.
+- **Errors:**
+  - Routes raise FastAPI's `HTTPException` with the matching status code, such as 400, 401 or 404.
+  - The policy engine raises `AuthorizationError`, which a handler in `main.py` turns into a 403.
+  - Both produce the same `{"detail": "..."}` body.
+  - Validation errors become 422 with the field-level details.
+  - Any unexpected exception is logged with its traceback and returned as a plain JSON 500, so no internals leak to the client.
 - **Logging:** four loggers, all printed to the console:
   - `app.request`: one line per request with method, path, status and duration.
   - `app.auth`: registrations, failed logins and rejected tokens.
@@ -293,7 +304,7 @@ A database created before Alembic was introduced has no migration history. At st
 | **SQLAlchemy 2 + Alembic** | The ORM keeps queries readable and database-independent. Alembic gives a versioned history of the schema that upgrades existing databases in place, instead of recreating tables. |
 | **SQLite** | Zero setup: the reviewer runs the app without installing or configuring a database server. Foreign keys and `CHECK` constraints are switched on, so it still enforces the data rules. Moving to PostgreSQL is mostly a `DATABASE_URL` change, because the code uses plain SQLAlchemy. |
 | **JWT (PyJWT) + bcrypt (passlib)** | Stateless bearer tokens suit a separate frontend and API. bcrypt is a slow, salted hash built for passwords. |
-| **PBAC with rules in JSON** | The rules are data: they can be read in one file, reviewed without reading code, and changed without touching services. The conditions they combine are plain Python functions, so the file cannot run arbitrary code. It is checked at startup, so a typo fails loudly instead of silently denying. |
+| **PBAC with rules in JSON** | The rules are data: they can be read in one file, reviewed without reading code, and changed without touching the routes. The conditions they combine are plain Python functions, so the file cannot run arbitrary code. It is checked at startup, so a typo fails loudly instead of silently denying. |
 | **React 19 + Vite** | React's component model fits a dashboard of reusable pieces (forms, modals, task cards, status select). Vite gives an instant dev server and a simple production build with no custom configuration. |
 | **React Router + Axios** | Router: one URL per page, so project and task pages can be bookmarked and shared. Axios interceptors add the token to every request and handle expired sessions in one place. |
 | **Plain CSS, one file per page** | No UI framework to learn or ship. Each page's styles are easy to find, and the bundle stays small. |
@@ -320,7 +331,7 @@ is_allowed(user, action, resource)  # the same check, returning True/False
   - `task_status_todo`, `task_has_assignee`, `task_details_complete`
 - **[`engine.py`](backend/app/pbac/engine.py)** loads and validates the file at startup, so a typo in a condition name stops the app instead of silently denying. It then evaluates the rules. **Actions that are not listed are denied.**
 
-Services call `authorize()` as their first step on a resource. Routes and the frontend never check ownership or membership themselves.
+Routes call `authorize()` as their first step on a resource. Neither the routes nor the frontend check ownership or membership themselves.
 
 ### Policies
 
@@ -492,7 +503,7 @@ Where the assignment left room for interpretation, these are the choices made:
   - *Why:* it is simple and needs no extra infrastructure, and tokens are short-lived.
   - *For production:* store revoked token IDs (`jti`, already in every token) in Redis or a database table with a TTL, or use short-lived access tokens with refresh tokens.
 - **The `/api/projects` query assumes `project:view` means membership.** The PBAC engine decides every project's visibility. As a performance shortcut, though, the SQL query first narrows the rows to projects the user is a member of (all projects for superusers), so the engine never checks the whole table.
-  - *The catch:* if `project:view` is ever widened, for example to make some projects public, this filter in `project_service.list_projects` must be updated too. The code comments say so.
+  - *The catch:* if `project:view` is ever widened, for example to make some projects public, this filter in `visible_projects` (`app/api/helpers.py`) must be updated too. The code comments say so.
 - **`/api/tasks/my` paginates in Python.** The engine decides each task's visibility before paging. The candidates are already limited in SQL to the user's own tasks, so the list stays small. Very large task lists would need the visibility rule in SQL as well.
 - **Superusers are configured by email in `policies.json`.** The admin's extra access is a policy, not a role. A matching account is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Anyone who controls an account with a listed email has full access, so keep the list short.
 - **The `role` field is only a label.** Users can pick a job title such as developer or designer at registration. No permission check reads it, which keeps the project free of RBAC.

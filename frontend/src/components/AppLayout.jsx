@@ -1,33 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import api from "../api";
-import formatError from "../utils/formatError";
 import ProjectSidebar from "./ProjectSidebar";
-import { Button, PageLoading } from "./Spinner";
 import "../style/App.css";
 import "../style/Dashboard.css";
 
-// Shell for every signed-in page: header, the projects sidebar on the left, and the page on the right.
-// Loads the current user (sends to /login without a valid session) and the project list, and passes
-// { user, projects, reloadProjects } to pages through the outlet, so every view shares one list.
+// Shell for every signed-in page: header, projects sidebar and the page.
+// Pages get { user, projects, reloadProjects } through the outlet, so every view shares one list.
 export default function AppLayout() {
   const [user, setUser] = useState(null);
-  const [error, setError] = useState("");
   const [projects, setProjects] = useState(null); // the first 100; null while loading
-  const [projectsTotal, setProjectsTotal] = useState(0);
-  const [projectsError, setProjectsError] = useState("");
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  const reloadProjects = useCallback(async () => {
-    try {
-      const page = (await api.get("/projects", { params: { limit: 100 } })).data;
-      setProjects(page.items);
-      setProjectsTotal(page.total);
-      setProjectsError("");
-    } catch (err) {
-      setProjectsError(formatError(err, "Failed to load projects"));
-    }
+  const reloadProjects = useCallback(() => {
+    api.get("/projects", { params: { limit: 100 } })
+      .then((res) => {
+        setProjects(res.data.items);
+        setTotal(res.data.total);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to load projects"));
   }, []);
 
   useEffect(() => {
@@ -40,22 +33,16 @@ export default function AppLayout() {
         setUser(res.data);
         reloadProjects();
       })
-      .catch((err) => {
-        const status = err.response?.status;
-        if (status === 401 || status === 403) {
-          localStorage.removeItem("token");
-          navigate("/login", { replace: true });
-        } else {
-          setError(formatError(err, "Failed to load your account"));
-        }
-      });
+      .catch((err) => setError(err.response?.data?.detail || "Failed to load your account"));
   }, [navigate, reloadProjects]);
 
-  const logout = async () => {
-    setLoggingOut(true);
-    await api.post("/auth/logout").catch(() => {}); // signed out locally even if this fails
-    localStorage.removeItem("token");
-    navigate("/login");
+  const logout = () => {
+    api.post("/auth/logout")
+      .catch(() => {}) // signed out locally even if this fails
+      .finally(() => {
+        localStorage.removeItem("token");
+        navigate("/login");
+      });
   };
 
   return (
@@ -64,19 +51,17 @@ export default function AppLayout() {
         <Link to="/" className="brand"><h1>Project Management Dashboard</h1></Link>
         <div className="topbar-user">
           {user && <span>{user.name} <span className="muted">ID: {user.id}</span></span>}
-          <Button loading={loggingOut} onClick={logout}>Logout</Button>
+          <button type="button" className="btn" onClick={logout}>Logout</button>
         </div>
       </header>
-      {error && <div className="banner banner-error" role="alert">{error}</div>}
+      {error && <p className="banner banner-error">{error}</p>}
+      {!user && !error && <p className="page-loading">Loading your account...</p>}
       {user && (
         <div className="layout">
-          <ProjectSidebar projects={projects} total={projectsTotal} error={projectsError} reload={reloadProjects} />
-          <main className="page">
-            <Outlet context={{ user, projects, reloadProjects }} />
-          </main>
+          <ProjectSidebar projects={projects} total={total} reload={reloadProjects} />
+          <main className="page"><Outlet context={{ user, projects, reloadProjects }} /></main>
         </div>
       )}
-      {!user && !error && <PageLoading text="Loading your account..." />}
     </div>
   );
 }

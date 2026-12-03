@@ -20,7 +20,7 @@ from app.models.models import Project, Task, User
 from app.pbac.conditions import missing_for_completion
 from app.pbac.engine import AuthorizationError, authorize, is_allowed, is_superuser, load_policies, task_actions
 from app.schemas.user import UserLogin, UserRegister
-from app.services.search import contains
+from app.api.helpers import contains
 
 # --------------------------------------------------------------------------- fixtures
 

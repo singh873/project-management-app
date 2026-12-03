@@ -40,7 +40,7 @@ assert "app.db" not in settings.DATABASE_URL
 from app.core import security  # noqa: E402
 from app.core.database import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402  (creates the schema with the Alembic migrations)
-from app.services.auth_service import ensure_admin  # noqa: E402
+from app.core.admin import ensure_admin  # noqa: E402
 
 # bcrypt's default cost makes every registration slow; the lowest cost is enough for tests
 security.pwd_context.update(bcrypt__rounds=4)

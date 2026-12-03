@@ -1,327 +1,279 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import api from "../api";
-import MembersPanel from "../components/MembersPanel";
 import Modal from "../components/Modal";
 import ProjectForm from "../components/ProjectForm";
-import SearchBar from "../components/SearchBar";
-import { Button, PageLoading, Spinner } from "../components/Spinner";
 import TaskCard from "../components/TaskCard";
 import TaskForm from "../components/TaskForm";
 import { useToast } from "../components/toast-context";
-import useConfirm from "../hooks/useConfirm";
-import formatError from "../utils/formatError";
-import can from "../utils/permissions";
-import { STATUSES } from "../utils/statuses";
 
-const PRIORITY_OPTIONS = [{ value: "", label: "All" }, ...["Low", "Medium", "High"].map((p) => ({ value: p, label: p }))];
-const NO_FILTERS = { search: "", priority: "", assignee: "" };
-const BOARD_PAGE_SIZE = 50;
-const NO_PAGING = { total: 0, pages: 0, loaded: 0 };
+const STATUSES = ["Todo", "In Progress", "Completed"];
+const PAGE_SIZE = 50;
 
-// /projects/:id — project header, members and the Kanban board. Search, filters and pages run on the server.
+// Query params for GET /projects/:id/tasks; empty filters are left out
+const toParams = (search, priority, assignee) => ({
+  q: search.trim() || undefined,
+  priority: priority || undefined,
+  assignee_id: assignee || undefined,
+  limit: PAGE_SIZE,
+});
+
+// /projects/:id: project header, members and the Kanban board. Search, filters and pages run on the server.
 export default function ProjectDetailPage({ id }) {
-  const projectId = Number(id);
-  const validId = Number.isInteger(projectId) && projectId > 0;
+  const { projects, reloadProjects } = useOutletContext();
+  const [project, setProject] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [tasks, setTasks] = useState(null); // null while loading
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+  const [search, setSearch] = useState("");
+  const [priority, setPriority] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [newMember, setNewMember] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [modal, setModal] = useState(null); // "project", "new-task" or the task being edited
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [modalError, setModalError] = useState("");
   const navigate = useNavigate();
   const toast = useToast();
-  const [confirm, confirmDialog] = useConfirm();
-  const { projects, reloadProjects } = useOutletContext();
-
-  const [loadedProject, setLoadedProject] = useState(null);
-  const [loadError, setLoadError] = useState(validId ? "" : "Project not found");
-  const [members, setMembers] = useState([]);
-  const [tasks, setTasks] = useState([]); // the loaded pages of tasks
-  const [taskPaging, setTaskPaging] = useState(NO_PAGING);
-  const [boardStatus, setBoardStatus] = useState("loading"); // loading | ready
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [boardBusy, setBoardBusy] = useState(false); // a reload is in progress
-  const [taskFilters, setTaskFilters] = useState(NO_FILTERS);
-  const [modal, setModal] = useState(null); // { type: "project" } or { type: "task", task? }
-  const [error, setError] = useState("");
-  const [modalError, setModalError] = useState("");
-  const taskRequest = useRef(0); // ignores responses that a newer request has replaced
-
-  // Runs an API call and shows the red banner if it fails. Returns true on success.
-  const runApi = useCallback(async (call, fallback, showError = setError) => {
-    try {
-      await call();
-      return true;
-    } catch (err) {
-      showError(formatError(err, fallback));
-      return false;
-    }
-  }, []);
 
   useEffect(() => {
-    if (!validId) return;
-    let cancelled = false;
-    Promise.all([api.get(`/projects/${projectId}`), api.get(`/projects/${projectId}/members`)])
-      .then(([p, m]) => {
-        if (cancelled) return;
-        setLoadedProject(p.data);
-        setMembers(m.data);
+    api.get(`/projects/${id}`)
+      .then((res) => setProject(res.data))
+      .catch((err) => setLoadError(err.response.status === 422 ? "Project not found" : err.response.data?.detail || "Failed to load the project"));
+    api.get(`/projects/${id}/members`)
+      .then((res) => setMembers(res.data))
+      .catch(() => {}); // the project request above shows the error
+  }, [id]);
+
+  // Reload the board when a filter changes (typing is debounced) or after a change
+  useEffect(() => {
+    let ignore = false;
+    const timer = setTimeout(() => {
+      api.get(`/projects/${id}/tasks`, { params: toParams(search, priority, assignee) })
+        .then((res) => {
+          if (ignore) return;
+          setTasks(res.data.items);
+          setTotal(res.data.total);
+          setPage(1);
+          setPages(res.data.pages);
+        })
+        .catch((err) => setError(err.response?.data?.detail || "Failed to load tasks"));
+    }, 250);
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [id, search, priority, assignee, reloadKey]);
+
+  const reloadTasks = () => setReloadKey((k) => k + 1);
+
+  const loadMembers = () => {
+    api.get(`/projects/${id}/members`)
+      .then((res) => setMembers(res.data))
+      .catch((err) => setError(err.response?.data?.detail || "Failed to load members"));
+  };
+
+  const loadMore = () => {
+    api.get(`/projects/${id}/tasks`, { params: { ...toParams(search, priority, assignee), page: page + 1 } })
+      .then((res) => {
+        setTasks((prev) => [...prev, ...res.data.items]);
+        setPage(page + 1);
       })
-      .catch((err) => { if (!cancelled) setLoadError(formatError(err, "Failed to load the project")); });
-    return () => { cancelled = true; };
-  }, [projectId, validId]);
+      .catch((err) => setError(err.response?.data?.detail || "Failed to load more tasks"));
+  };
 
-  // The shared list (also shown in the sidebar) has the latest name and description
-  const project = (loadedProject && projects?.find((p) => p.id === loadedProject.id)) ?? loadedProject;
-
-  const fetchMembers = () =>
-    runApi(async () => setMembers((await api.get(`/projects/${projectId}/members`)).data), "Failed to load members");
-
-  // Loads the first `pageCount` pages of the board with the given filters
-  const loadTasks = useCallback(async (filters, pageCount = 1) => {
-    const request = ++taskRequest.current;
-    const params = { limit: BOARD_PAGE_SIZE };
-    if (filters.search.trim()) params.q = filters.search.trim();
-    if (filters.priority) params.priority = filters.priority;
-    if (filters.assignee) params.assignee_id = filters.assignee;
-    setBoardBusy(true);
-    await runApi(async () => {
-      const responses = await Promise.all(
-        Array.from({ length: pageCount }, (_, i) =>
-          api.get(`/projects/${projectId}/tasks`, { params: { ...params, page: i + 1 } })
-        )
-      );
-      if (request !== taskRequest.current) return;
-      const last = responses[responses.length - 1].data;
-      setTasks(responses.flatMap((r) => r.data.items));
-      setTaskPaging({ total: last.total, pages: last.pages, loaded: pageCount });
-      setBoardStatus("ready");
-    }, "Failed to load tasks");
-    if (request === taskRequest.current) setBoardBusy(false);
-  }, [projectId, runApi]);
-
-  // Falls back to "All" if the chosen member has been removed from the project
-  const assigneeFilter = members.some((m) => String(m.id) === taskFilters.assignee) ? taskFilters.assignee : "";
-  const boardFilters = { ...taskFilters, assignee: assigneeFilter };
-  const filtersActive = Boolean(taskFilters.search.trim() || taskFilters.priority || assigneeFilter);
-  const projectLoaded = Boolean(project);
-
-  // Reload the board when a filter changes. Typing is debounced.
-  useEffect(() => {
-    if (!projectLoaded) return;
-    const timer = setTimeout(
-      () => loadTasks({ search: taskFilters.search, priority: taskFilters.priority, assignee: assigneeFilter }),
-      250
-    );
-    return () => clearTimeout(timer);
-  }, [projectLoaded, taskFilters.search, taskFilters.priority, assigneeFilter, loadTasks]);
-
-  // Reloads the pages already shown, after a change
-  const reloadTasks = () => loadTasks(boardFilters, Math.max(1, taskPaging.loaded));
-
-  const setFilter = (key) => (value) => setTaskFilters((prev) => ({ ...prev, [key]: value }));
-
-  // --- Project ---
   const openModal = (next) => {
     setModalError("");
     setModal(next);
   };
 
-  const updateProject = async (data) => {
-    const ok = await runApi(async () => {
-      setLoadedProject((await api.put(`/projects/${projectId}`, data)).data);
-      reloadProjects();
-    }, "Failed to update project", setModalError);
-    if (!ok) return;
-    setModal(null);
-    toast("Project updated");
-  };
+  // --- Project ---
+  const updateProject = (data) =>
+    api.put(`/projects/${id}`, data)
+      .then((res) => {
+        setProject(res.data);
+        setModal(null);
+        toast("Project updated");
+        reloadProjects();
+      })
+      .catch((err) => setModalError(err.response?.data?.detail || "Failed to update project"));
 
-  const deleteProject = () =>
-    confirm({
-      title: "Delete project?",
-      message: `"${project.name}" and all of its tasks will be deleted. This cannot be undone.`,
-      confirmLabel: "Delete project",
-      action: async () => {
-        await api.delete(`/projects/${projectId}`);
+  const deleteProject = () => {
+    if (!window.confirm(`Delete "${project.name}" and all of its tasks? This cannot be undone.`)) return;
+    api.delete(`/projects/${id}`)
+      .then(() => {
         toast(`Project "${project.name}" deleted`);
         reloadProjects();
         navigate("/projects");
-      },
-    });
-
-  // --- Members ---
-  // body is { email } or { user_id }
-  const addMember = async (body) => {
-    setError("");
-    let added = null;
-    const ok = await runApi(async () => {
-      added = (await api.post(`/projects/${projectId}/members`, body)).data;
-    }, "Failed to add member");
-    if (!ok) return false;
-    toast(`${added.name} added to the project`);
-    fetchMembers();
-    return true;
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to delete project"));
   };
 
-  const removeMember = (member) =>
-    confirm({
-      title: "Remove member?",
-      message: `${member.name} will lose access to this project, and their tasks here will become unassigned.`,
-      confirmLabel: "Remove member",
-      action: async () => {
-        await api.delete(`/projects/${projectId}/members/${member.id}`);
+  // --- Members --- (digits are a user ID, anything else is an email)
+  const addMember = (e) => {
+    e.preventDefault();
+    const value = newMember.trim();
+    setAdding(true);
+    api.post(`/projects/${id}/members`, /^\d+$/.test(value) ? { user_id: Number(value) } : { email: value })
+      .then((res) => {
+        setNewMember("");
+        setError("");
+        toast(`${res.data.name} added to the project`);
+        loadMembers();
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to add member"))
+      .finally(() => setAdding(false));
+  };
+
+  const removeMember = (member) => {
+    if (!window.confirm(`Remove ${member.name}? They lose access to this project and their tasks become unassigned.`)) return;
+    api.delete(`/projects/${id}/members/${member.id}`)
+      .then(() => {
         toast(`${member.name} removed from the project`);
-        fetchMembers();
+        if (assignee === String(member.id)) setAssignee("");
+        loadMembers();
         reloadTasks();
-      },
-    });
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to remove member"));
+  };
 
   // --- Tasks ---
-  const saveTask = async (data) => {
-    const editing = Boolean(modal.task);
-    const ok = await runApi(
-      () => (editing ? api.put(`/projects/${projectId}/tasks/${modal.task.id}`, data) : api.post(`/projects/${projectId}/tasks`, data)),
-      editing ? "Failed to update task" : "Failed to create task",
-      setModalError
-    );
-    if (!ok) return;
-    if (!editing) setTaskFilters(NO_FILTERS); // make sure the new task is visible
-    setModal(null);
-    toast(editing ? "Task updated" : "Task created");
-    reloadTasks();
+  const saveTask = (data) => {
+    const editing = modal !== "new-task";
+    const request = editing ? api.put(`/projects/${id}/tasks/${modal.id}`, data) : api.post(`/projects/${id}/tasks`, data);
+    return request
+      .then(() => {
+        setModal(null);
+        toast(editing ? "Task updated" : "Task created");
+        reloadTasks();
+      })
+      .catch((err) => setModalError(err.response?.data?.detail || "Failed to save task"));
   };
 
-  const updateTaskStatus = async (task, status) => {
-    setError("");
-    const ok = await runApi(() => api.put(`/projects/${projectId}/tasks/${task.id}`, { status }), "Failed to update task");
-    if (!ok) return;
-    toast(`"${task.title}" moved to ${status}`);
-    reloadTasks();
+  const changeStatus = (task, status) => {
+    api.put(`/projects/${id}/tasks/${task.id}`, { status })
+      .then(() => {
+        setError("");
+        toast(`"${task.title}" moved to ${status}`);
+        reloadTasks();
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to update task"));
   };
 
-  const deleteTask = (task) =>
-    confirm({
-      title: "Delete task?",
-      message: `"${task.title}" will be deleted. This cannot be undone.`,
-      confirmLabel: "Delete task",
-      action: async () => {
-        await api.delete(`/projects/${projectId}/tasks/${task.id}`);
+  const deleteTask = (task) => {
+    if (!window.confirm(`Delete "${task.title}"? This cannot be undone.`)) return;
+    api.delete(`/projects/${id}/tasks/${task.id}`)
+      .then(() => {
         toast("Task deleted");
         reloadTasks();
-      },
-    });
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    await loadTasks(boardFilters, taskPaging.loaded + 1);
-    setLoadingMore(false);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to delete task"));
   };
 
   if (loadError) {
     return (
       <div className="not-found">
-        <div className="banner banner-error" role="alert">{loadError}</div>
+        <p className="banner banner-error">{loadError}</p>
         <Link to="/projects">Back to projects</Link>
       </div>
     );
   }
-  if (!project) return <PageLoading text="Loading project..." />;
+  if (!project) return <p className="page-loading">Loading project...</p>;
+
+  // The shared list has the latest name and description (it may be edited from the sidebar)
+  const shown = projects?.find((p) => p.id === project.id) ?? project;
+  const can = (action) => project.allowed_actions?.includes(action);
+  const filtering = Boolean(search.trim() || priority || assignee);
 
   return (
     <div className="project-detail">
-      <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link> <span aria-hidden="true">/</span> <span>{project.name}</span>
-      </nav>
-      {error && <div className="banner banner-error" role="alert">{error}</div>}
+      <nav className="breadcrumb"><Link to="/projects">Projects</Link> / <span>{shown.name}</span></nav>
+      {error && <p className="banner banner-error">{error}</p>}
 
       <div className="project-header">
         <div className="project-info">
-          <h2>{project.name} — Tasks</h2>
-          {project.description && <p className="muted">{project.description}</p>}
+          <h2>{shown.name} — Tasks</h2>
+          {shown.description && <p className="muted">{shown.description}</p>}
         </div>
         <div className="project-header-actions">
-          {can(project, "project:update") && <button type="button" className="btn" onClick={() => openModal({ type: "project" })}>Edit project</button>}
-          {can(project, "project:delete") && <button type="button" className="btn btn-danger-text" onClick={deleteProject}>Delete project</button>}
+          {can("project:update") && <button type="button" className="btn" onClick={() => openModal("project")}>Edit project</button>}
+          {can("project:delete") && <button type="button" className="btn btn-danger-text" onClick={deleteProject}>Delete project</button>}
+          {can("task:create") && <button type="button" className="btn btn-primary" onClick={() => openModal("new-task")}>Create Task</button>}
         </div>
       </div>
 
-      <MembersPanel
-        members={members}
-        ownerId={project.owner_id}
-        canAdd={can(project, "project:add_member")}
-        canRemove={can(project, "project:remove_member")}
-        onAdd={addMember}
-        onRemove={removeMember}
-      />
+      <section className="members" aria-label="Project members">
+        <ul className="member-list">
+          {members.map((m) => (
+            <li key={m.id} className="member" title={m.email}>
+              <span className="avatar">{m.name.charAt(0).toUpperCase()}</span>
+              {m.name}
+              {m.id === project.owner_id && <span className="muted">Owner</span>}
+              {can("project:remove_member") && m.id !== project.owner_id && <button type="button" className="btn-icon" aria-label={`Remove ${m.name}`} onClick={() => removeMember(m)}>×</button>}
+            </li>
+          ))}
+        </ul>
+        {can("project:add_member") && (
+          <form className="inline-form member-form" onSubmit={addMember}>
+            <input placeholder="Email or User ID" value={newMember} onChange={(e) => setNewMember(e.target.value)} required />
+            <button type="submit" className="btn btn-primary" disabled={adding}>{adding ? "Adding..." : "Add member"}</button>
+          </form>
+        )}
+      </section>
 
-      {can(project, "task:create") && (
-        <div className="add-task">
-          <button type="button" className="btn btn-primary" onClick={() => openModal({ type: "task" })}>Create Task</button>
-        </div>
-      )}
+      <div className="search-bar">
+        <input type="search" placeholder="Search title or description" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <option value="">All priorities</option>
+          <option>High</option>
+          <option>Medium</option>
+          <option>Low</option>
+        </select>
+        <select aria-label="Assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+          <option value="">All assignees</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </div>
+      {filtering && tasks && <p className="muted board-summary">{total} matching {total === 1 ? "task" : "tasks"}</p>}
 
-      <SearchBar
-        value={taskFilters.search}
-        onChange={setFilter("search")}
-        placeholder="Search title or description"
-        label="Search tasks"
-        filters={[
-          { label: "Priority", value: taskFilters.priority, onChange: setFilter("priority"), options: PRIORITY_OPTIONS },
-          {
-            label: "Assignee",
-            value: assigneeFilter,
-            onChange: setFilter("assignee"),
-            options: [{ value: "", label: "All" }, ...members.map((m) => ({ value: String(m.id), label: m.name }))],
-          },
-        ]}
-      />
-
-      {boardStatus === "ready" && (filtersActive || boardBusy) && (
-        <p className="muted board-summary">
-          {filtersActive && `${taskPaging.total} matching ${taskPaging.total === 1 ? "task" : "tasks"}`}
-          {boardBusy && <span className="board-busy" role="status"><Spinner small /> Updating...</span>}
-        </p>
-      )}
-
-      {boardStatus === "loading" ? (
-        <PageLoading text="Loading tasks..." />
-      ) : (
+      {tasks === null && <p className="page-loading">Loading tasks...</p>}
+      {tasks && (
         <div className="board">
           {STATUSES.map((col) => {
             const columnTasks = tasks.filter((t) => t.status === col);
             return (
-              <section key={col} className={`column column-${col.toLowerCase().replace(" ", "-")}`} aria-label={col}>
+              <section key={col} className="column" aria-label={col}>
                 <h3>{col} <span className="count">{columnTasks.length}</span></h3>
                 {columnTasks.map((t) => (
-                  <TaskCard
-                    key={t.id}
-                    task={t}
-                    assignee={members.find((m) => m.id === t.assignee_id)}
-                    onStatusChange={updateTaskStatus}
-                    onEdit={(task) => openModal({ type: "task", task })}
-                    onDelete={deleteTask}
-                  />
+                  <TaskCard key={t.id} task={t} assignee={members.find((m) => m.id === t.assignee_id)} onStatusChange={changeStatus} onEdit={openModal} onDelete={deleteTask} />
                 ))}
-                {columnTasks.length === 0 && <p className="empty">{filtersActive ? "No matching tasks" : "No tasks"}</p>}
+                {columnTasks.length === 0 && <p className="empty">{filtering ? "No matching tasks" : "No tasks"}</p>}
               </section>
             );
           })}
         </div>
       )}
-      {taskPaging.loaded < taskPaging.pages && (
+      {page < pages && (
         <div className="load-more">
-          <span className="muted">Showing {tasks.length} of {taskPaging.total} tasks</span>
-          <Button loading={loadingMore} onClick={loadMore}>Load more</Button>
+          <span className="muted">Showing {tasks.length} of {total} tasks</span>
+          <button type="button" className="btn" onClick={loadMore}>Load more</button>
         </div>
       )}
 
-      {modal?.type === "project" && (
+      {modal === "project" && (
         <Modal title="Edit project" error={modalError} onClose={() => setModal(null)}>
-          <ProjectForm project={project} onSubmit={updateProject} onCancel={() => setModal(null)} />
+          <ProjectForm project={shown} onSubmit={updateProject} onCancel={() => setModal(null)} />
         </Modal>
       )}
-      {modal?.type === "task" && (
-        <Modal title={modal.task ? "Edit task" : "New task"} error={modalError} onClose={() => setModal(null)}>
-          <TaskForm task={modal.task} members={members} onSubmit={saveTask} onCancel={() => setModal(null)} />
+      {modal && modal !== "project" && (
+        <Modal title={modal === "new-task" ? "New task" : "Edit task"} error={modalError} onClose={() => setModal(null)}>
+          <TaskForm task={modal === "new-task" ? null : modal} members={members} onSubmit={saveTask} onCancel={() => setModal(null)} />
         </Modal>
       )}
-      {confirmDialog}
     </div>
   );
 }

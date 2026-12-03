@@ -1,5 +1,5 @@
-"""Errors raised by services. main.py turns every AppError into {"detail": message} with its status code,
-so services never deal with HTTP."""
+"""Errors raised outside the routes, such as by the policy engine. main.py turns every AppError into
+{"detail": message} with its status code, the same shape as FastAPI's HTTPException."""
 
 
 class AppError(Exception):

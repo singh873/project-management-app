@@ -50,12 +50,12 @@
 .dashboard .sidebar-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .dashboard .sidebar-heading a { color: var(--primary-text); font-size: 13px; }
 .dashboard .sidebar-create { align-items: flex-start; margin-bottom: 10px; }
-.dashboard .sidebar-create .field-stack { flex: 1; }
-.dashboard .sidebar .search-bar { margin-bottom: 0; }
+.dashboard .sidebar-search { width: 100%; }
 .dashboard .sidebar .empty { margin-top: 10px; }
 .dashboard .sidebar-more { margin-top: 10px; font-size: 13px; }
 .dashboard .sidebar-more a { color: var(--primary-text); }
 .dashboard .sidebar .page-loading { padding: 16px 0; }
+.dashboard .sidebar .btn-icon:hover { color: var(--danger); }
 
 .dashboard .project-list { margin: 12px 0 0; padding: 0; list-style: none; }
 
@@ -97,6 +97,7 @@
 .dashboard .page-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 16px; }
 
 .dashboard .not-found { max-width: 520px; }
+.dashboard .not-found a { color: var(--primary-text); }
 
 .dashboard .member-list {
   margin: 0;
@@ -123,7 +124,7 @@
 
 .dashboard .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
   margin: 18px 0 24px;
 }
@@ -135,8 +136,8 @@
   text-align: left;
   text-decoration: none;
   display: flex;
-  align-items: center;
-  gap: 14px;
+  flex-direction: column;
+  gap: 2px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -145,8 +146,6 @@
 
 .dashboard .stat-link { cursor: pointer; }
 .dashboard .stat-link:hover { border-color: var(--primary); }
-.dashboard .stat-card svg { flex: none; color: var(--primary-text); }
-.dashboard .stat-card span { display: block; }
 .dashboard .stat-value { color: var(--primary-text); font-size: 26px; font-weight: 600; line-height: 1.2; }
 
 .dashboard .my-task-list {
@@ -245,8 +244,7 @@
   margin-top: 14px;
 }
 
-.dashboard .board-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: -8px 0 12px; }
-.dashboard .board-busy { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard .board-summary { margin: -8px 0 12px; }
 
 /* --- Members --- */
 .dashboard .members {
@@ -285,8 +283,6 @@
 .dashboard .member-form { align-items: flex-start; }
 .dashboard .members .inline-form input { flex: none; width: 240px; max-width: 100%; }
 
-.dashboard .add-task { margin-bottom: 18px; }
-
 /* --- Search and filters --- */
 .dashboard .search-bar {
   display: flex;
@@ -299,16 +295,8 @@
 .dashboard .search-bar input:focus { border-color: var(--primary); }
 .dashboard .page .search-bar { margin-bottom: 18px; }
 
-.dashboard .search-filter {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-muted);
-}
-
-.dashboard .search-filter select { max-width: 160px; }
-.dashboard .search-filter.active { color: var(--primary-text); }
-.dashboard .search-filter.active select { border-color: var(--primary); }
+.dashboard .search-bar select { max-width: 180px; }
+.dashboard .search-bar select:focus { border-color: var(--primary); }
 
 /* --- Kanban board --- */
 .dashboard .board {
@@ -423,6 +411,5 @@
 @media (max-width: 480px) {
   .dashboard .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .dashboard .member-form { width: 100%; }
-  .dashboard .member-form .field-stack { flex: 1; }
-  .dashboard .members .inline-form input { width: 100%; }
+  .dashboard .members .inline-form input { flex: 1; width: auto; }
 }

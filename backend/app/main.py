@@ -12,7 +12,7 @@ from app.core.database import SessionLocal
 from app.core.exceptions import AppError
 from app.core.logging import setup_logging
 from app.core.migrations import upgrade_database
-from app.services.auth_service import ensure_admin
+from app.core.admin import ensure_admin
 
 setup_logging(settings.LOG_LEVEL)
 request_log = logging.getLogger("app.request")
@@ -34,7 +34,7 @@ app = FastAPI(
 
 @app.exception_handler(AppError)
 def app_error(request: Request, exc: AppError):
-    """Errors raised on purpose by services and the policy engine (400, 401, 403, 404)."""
+    """Errors raised on purpose by the policy engine (403). Routes raise HTTPException directly."""
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 

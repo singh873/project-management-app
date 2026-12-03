@@ -1,5 +1,5 @@
 /* Shared by every page: theme colors, controls, messages and forms.
-   Page styles live in Login.css, Register.css and Dashboard.css. */
+   Page styles live in Login.css (login and register) and Dashboard.css. */
 .app {
   --page: #f4f5f7;
   --panel: #ffffff;
@@ -119,7 +119,6 @@ body:has(.app) { background: #f4f5f7; }
 
 .app .banner-error { background: #c62828; color: #fff; }
 .app .banner-info { background: #fff0d9; color: #6b3a00; }
-.app .banner-success { background: #fff0d9; color: #6b3a00; }
 
 /* --- Forms --- */
 .app .form { display: grid; gap: 14px; }
@@ -129,21 +128,7 @@ body:has(.app) { background: #f4f5f7; }
 .app .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* --- Loading --- */
-.app .spinner {
-  display: inline-block;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--line);
-  border-top-color: var(--primary-text);
-  border-radius: 50%;
-  vertical-align: middle;
-  animation: app-spin 0.7s linear infinite;
-}
-
-.app .spinner-small { width: 14px; height: 14px; }
 .app .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.app .btn-primary .spinner { border-color: rgb(0 0 0 / 20%); border-top-color: var(--on-primary); }
 
 .app .page-loading {
   display: flex;
@@ -154,23 +139,10 @@ body:has(.app) { background: #f4f5f7; }
   color: var(--ink-muted);
 }
 
-@keyframes app-spin { to { transform: rotate(360deg); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .app .spinner { animation-duration: 2s; }
-}
-
-/* --- Field validation --- */
-.app .field-stack { display: grid; gap: 4px; min-width: 0; }
-.app .field-error { color: var(--danger); font-size: 13px; font-weight: 500; }
-.app [aria-invalid="true"] { border-color: var(--danger); }
-
-/* --- Danger buttons and confirmations --- */
+/* --- Danger buttons --- */
 .app .btn-danger { border-color: var(--danger); background: var(--danger); color: #fff; font-weight: 600; }
 .app .btn-danger:hover { border-color: #8c1d18; background: #8c1d18; }
-.app .btn-danger .spinner { border-color: rgb(255 255 255 / 35%); border-top-color: #fff; }
 .app .btn-danger-text { color: var(--danger); }
-.app .confirm-message { margin-bottom: 18px; overflow-wrap: anywhere; }
 
 /* --- Toasts (rendered outside .app, so they use fixed colors) --- */
 .toasts {
@@ -181,6 +153,7 @@ body:has(.app) { background: #f4f5f7; }
   display: grid;
   gap: 8px;
   max-width: min(380px, calc(100vw - 32px));
+  text-align: left;
   font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
 }
 

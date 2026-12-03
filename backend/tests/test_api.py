@@ -570,12 +570,12 @@ def test_openapi_schema_is_published(client):
 
 
 def test_unexpected_errors_become_a_json_500(api, client, monkeypatch):
-    from app.services import dashboard_service
+    from app.api.routes import dashboard
 
-    def boom(db, user):
+    def boom(db, user, q=None):
         raise RuntimeError("database exploded")
 
-    monkeypatch.setattr(dashboard_service, "get_stats", boom)
+    monkeypatch.setattr(dashboard, "visible_projects", boom)
     alice = api.user()
     res = client.get("/api/dashboard/stats", headers=alice["headers"])
     assert res.status_code == 500

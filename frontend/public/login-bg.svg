@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8431c"/>
+      <stop offset="0.55" stop-color="#f26a1b"/>
+      <stop offset="1" stop-color="#ff9a1f"/>
+    </linearGradient>
+    <polygon id="hex" points="30,0 60,17 60,52 30,69 0,52 0,17" fill="none" stroke="#fff" stroke-width="2"/>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+
+  <!-- soft blobs -->
+  <path d="M0 0 H520 C420 140 260 160 0 330 Z" fill="#ff8a65" opacity="0.35"/>
+  <path d="M1600 900 H1050 C1180 760 1380 740 1600 560 Z" fill="#ffb74d" opacity="0.35"/>
+  <circle cx="1450" cy="120" r="260" fill="#ff9f43" opacity="0.25"/>
+  <circle cx="150" cy="820" r="220" fill="#d84315" opacity="0.3"/>
+
+  <g stroke="#fff" fill="none" opacity="0.28" stroke-width="2">
+    <!-- line chart, top left -->
+    <rect x="120" y="150" width="240" height="140"/>
+    <path d="M120 190 H360 M120 230 H360 M120 270 H360 M180 150 V290 M240 150 V290 M300 150 V290" opacity="0.5"/>
+    <polyline points="130,270 170,240 200,255 240,205 280,220 320,175 350,160" stroke-width="3"/>
+
+    <!-- line chart, right -->
+    <rect x="1220" y="560" width="260" height="150"/>
+    <polyline points="1230,690 1270,670 1310,680 1350,640 1390,650 1430,600 1470,575" stroke-width="3"/>
+
+    <!-- hexagons, left -->
+    <use href="#hex" x="160" y="420"/>
+    <use href="#hex" x="222" y="420"/>
+    <use href="#hex" x="191" y="472"/>
+
+    <!-- hexagons, bottom right -->
+    <use href="#hex" x="1080" y="740"/>
+    <use href="#hex" x="1142" y="740"/>
+    <use href="#hex" x="1111" y="792"/>
+    <use href="#hex" x="1173" y="792"/>
+
+    <!-- connector lines -->
+    <path d="M400 230 H560 V140 M1040 140 V230 H1200 M560 760 V660 H700 M900 660 H1040 V760" stroke-dasharray="4 6"/>
+    <circle cx="560" cy="140" r="6" fill="#fff"/>
+    <circle cx="1040" cy="140" r="6" fill="#fff"/>
+    <circle cx="560" cy="760" r="6" fill="#fff"/>
+    <circle cx="1040" cy="760" r="6" fill="#fff"/>
+  </g>
+
+  <!-- bar chart, top right -->
+  <g fill="#fff" opacity="0.3">
+    <rect x="1120" y="110" width="12" height="60"/>
+    <rect x="1140" y="90" width="12" height="80"/>
+    <rect x="1160" y="120" width="12" height="50"/>
+    <rect x="1180" y="70" width="12" height="100"/>
+    <rect x="1200" y="100" width="12" height="70"/>
+    <rect x="1220" y="60" width="12" height="110"/>
+  </g>
+
+  <!-- rings -->
+  <g fill="none" stroke="#fff" stroke-width="12" opacity="0.3">
+    <circle cx="1270" cy="330" r="26"/>
+    <circle cx="1350" cy="330" r="26"/>
+    <circle cx="1430" cy="330" r="26"/>
+    <circle cx="160" cy="620" r="20"/>
+    <circle cx="225" cy="620" r="20"/>
+  </g>
+</svg>

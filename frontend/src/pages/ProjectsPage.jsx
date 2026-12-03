@@ -1,209 +1,153 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import api from "../api";
 import EditIcon from "../components/EditIcon";
-import FieldError from "../components/FieldError";
 import Modal from "../components/Modal";
 import ProjectForm from "../components/ProjectForm";
-import SearchBar from "../components/SearchBar";
-import { Button, PageLoading } from "../components/Spinner";
-import { useToast } from "../components/toast-context";
 import TrashIcon from "../components/TrashIcon";
-import useConfirm from "../hooks/useConfirm";
+import { useToast } from "../components/toast-context";
 import { formatDateTime } from "../utils/dates";
-import formatError from "../utils/formatError";
-import can from "../utils/permissions";
-import { collectErrors, description as checkDescription, fieldProps, maxLength, required } from "../utils/validation";
 import "../style/Projects.css";
 
 const PAGE_SIZE = 20;
-const EMPTY = { status: "loading", items: [], total: 0, page: 0, pages: 0 };
 
-// /projects: search and pages come from GET /api/projects. Changes also refresh the sidebar list.
+// /projects: search and pages come from GET /projects. Changes also refresh the sidebar.
 export default function ProjectsPage() {
-  const toast = useToast();
-  const [confirm, confirmDialog] = useConfirm();
   const { reloadProjects } = useOutletContext();
-  const [list, setList] = useState(EMPTY);
+  const [projects, setProjects] = useState(null); // null while loading
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
   const [search, setSearch] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [errors, setErrors] = useState({});
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
   const [editError, setEditError] = useState("");
-  const request = useRef(0); // ignores responses that a newer request has replaced
+  const toast = useToast();
+  const searching = Boolean(search.trim());
 
-  // Loads pages 1..pageCount for the search text
-  const load = useCallback(async (q, pageCount = 1) => {
-    const id = ++request.current;
-    const params = { limit: PAGE_SIZE };
-    if (q.trim()) params.q = q.trim();
-    try {
-      const responses = await Promise.all(
-        Array.from({ length: pageCount }, (_, i) => api.get("/projects", { params: { ...params, page: i + 1 } }))
-      );
-      if (id !== request.current) return;
-      const last = responses[responses.length - 1].data;
-      setList({ status: "ready", items: responses.flatMap((r) => r.data.items), total: last.total, page: pageCount, pages: last.pages });
-    } catch (err) {
-      if (id !== request.current) return;
-      setList((prev) => ({ ...prev, status: "ready" }));
-      setError(formatError(err, "Failed to load projects"));
-    }
-  }, []);
-
-  // Typing is debounced so each keystroke is not a request
+  // Reload when the search changes (debounced) or after a change
   useEffect(() => {
-    const timer = setTimeout(() => load(search), 250);
-    return () => clearTimeout(timer);
-  }, [search, load]);
+    let ignore = false;
+    const timer = setTimeout(() => {
+      api.get("/projects", { params: { q: search.trim() || undefined, limit: PAGE_SIZE } })
+        .then((res) => {
+          if (ignore) return;
+          setProjects(res.data.items);
+          setTotal(res.data.total);
+          setPage(1);
+          setPages(res.data.pages);
+        })
+        .catch((err) => setError(err.response?.data?.detail || "Failed to load projects"));
+    }, 250);
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [search, reloadKey]);
 
-  // After a change: reload the pages shown here, and the sidebar
   const refresh = () => {
-    load(search, Math.max(1, list.page));
+    setReloadKey((k) => k + 1);
     reloadProjects();
   };
 
-  const loadMore = async () => {
-    setLoadingMore(true);
-    await load(search, list.page + 1);
-    setLoadingMore(false);
+  const loadMore = () => {
+    api.get("/projects", { params: { q: search.trim() || undefined, limit: PAGE_SIZE, page: page + 1 } })
+      .then((res) => {
+        setProjects((prev) => [...prev, ...res.data.items]);
+        setPage(page + 1);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to load more projects"));
   };
 
-  const createProject = async (e) => {
+  const create = (e) => {
     e.preventDefault();
-    if (creating) return;
-    const found = collectErrors({ name: required(name, "Project name") || maxLength(name, 150, "Project name"), description: checkDescription(description) });
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    setCreating(true);
+    setSaving(true);
     setError("");
-    try {
-      const res = await api.post("/projects", { name: name.trim(), description });
-      setName("");
-      setDescription("");
-      toast(`Project "${res.data.name}" created`);
-      if (search) {
-        setSearch(""); // the search effect reloads the list, so the new project is visible
-        reloadProjects();
-      } else {
+    api.post("/projects", { name: name.trim(), description })
+      .then((res) => {
+        setName("");
+        setDescription("");
+        setSearch("");
+        toast(`Project "${res.data.name}" created`);
         refresh();
-      }
-    } catch (err) {
-      setError(formatError(err, "Failed to create project"));
-    }
-    setCreating(false);
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to create project"))
+      .finally(() => setSaving(false));
   };
 
-  const updateProject = async (data) => {
-    setEditError("");
-    try {
-      await api.put(`/projects/${editing.id}`, data);
-      setEditing(null);
-      toast("Project updated");
-      refresh();
-    } catch (err) {
-      setEditError(formatError(err, "Failed to update project"));
-    }
-  };
+  const update = (data) =>
+    api.put(`/projects/${editing.id}`, data)
+      .then(() => {
+        setEditing(null);
+        toast("Project updated");
+        refresh();
+      })
+      .catch((err) => setEditError(err.response?.data?.detail || "Failed to update project"));
 
-  const deleteProject = (project) =>
-    confirm({
-      title: "Delete project?",
-      message: `"${project.name}" and all of its tasks will be deleted. This cannot be undone.`,
-      confirmLabel: "Delete project",
-      action: async () => {
-        await api.delete(`/projects/${project.id}`);
+  const remove = (project) => {
+    if (!window.confirm(`Delete "${project.name}" and all of its tasks? This cannot be undone.`)) return;
+    api.delete(`/projects/${project.id}`)
+      .then(() => {
         toast(`Project "${project.name}" deleted`);
         refresh();
-      },
-    });
+      })
+      .catch((err) => setError(err.response?.data?.detail || "Failed to delete project"));
+  };
 
-  const searching = Boolean(search.trim());
-  const ready = list.status === "ready";
+  const openEdit = (project) => {
+    setEditError("");
+    setEditing(project);
+  };
 
   return (
     <div className="projects-page">
       <div className="page-header">
         <h2>Projects</h2>
-        {ready && (
-          <span className="muted">
-            {searching ? `${list.total} matching` : `${list.total} ${list.total === 1 ? "project" : "projects"}`}
-          </span>
-        )}
+        {projects && <span className="muted">{searching ? `${total} matching` : `${total} ${total === 1 ? "project" : "projects"}`}</span>}
       </div>
-      {error && <div className="banner banner-error" role="alert">{error}</div>}
+      {error && <p className="banner banner-error">{error}</p>}
 
-      <form className="create-project" onSubmit={createProject} noValidate aria-label="Create project">
-        <div className="field-stack">
-          <input
-            {...fieldProps("new-project-name", errors.name)}
-            placeholder="New project name"
-            aria-label="New project name"
-            value={name}
-            onChange={(e) => { setName(e.target.value); setErrors({}); }}
-          />
-          <FieldError id="new-project-name" message={errors.name} />
-        </div>
-        <div className="field-stack">
-          <input
-            {...fieldProps("new-project-description", errors.description)}
-            placeholder="Description (optional)"
-            aria-label="New project description"
-            value={description}
-            onChange={(e) => { setDescription(e.target.value); setErrors({}); }}
-          />
-          <FieldError id="new-project-description" message={errors.description} />
-        </div>
-        <Button type="submit" className="btn btn-primary" loading={creating}>Create project</Button>
+      <form className="create-project" onSubmit={create}>
+        <input placeholder="New project name" maxLength={150} value={name} onChange={(e) => setName(e.target.value)} required />
+        <input placeholder="Description (optional)" maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Creating..." : "Create project"}</button>
       </form>
 
-      {(searching || list.total > 0) && <SearchBar value={search} onChange={setSearch} placeholder="Search projects" />}
+      <div className="search-bar">
+        <input type="search" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
 
-      {list.status === "loading" && <PageLoading text="Loading projects..." />}
-      {ready && list.total === 0 && !error && (
-        <p className="empty">{searching ? "No matching projects" : "No projects yet. Create your first project above."}</p>
-      )}
-
+      {projects === null && <p className="page-loading">Loading projects...</p>}
+      {projects?.length === 0 && <p className="empty">{searching ? "No matching projects" : "No projects yet. Create your first project above."}</p>}
       <ul className="project-grid">
-        {list.items.map((p) => (
+        {projects?.map((p) => (
           <li key={p.id} className="project-card">
             <h3><Link to={`/projects/${p.id}`}>{p.name}</Link></h3>
             {p.description && <p className="project-desc">{p.description}</p>}
             <p className="muted project-meta">Created {formatDateTime(p.created_at)}</p>
-            {(can(p, "project:update") || can(p, "project:delete")) && (
-              <div className="project-card-actions">
-                {can(p, "project:update") && (
-                  <button type="button" className="btn btn-small" aria-label={`Edit project ${p.name}`} onClick={() => { setEditError(""); setEditing(p); }}>
-                    <EditIcon /> Edit
-                  </button>
-                )}
-                {can(p, "project:delete") && (
-                  <button type="button" className="btn btn-small btn-danger-text" aria-label={`Delete project ${p.name}`} onClick={() => deleteProject(p)}>
-                    <TrashIcon /> Delete
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="project-card-actions">
+              {p.allowed_actions?.includes("project:update") && <button type="button" className="btn btn-small" onClick={() => openEdit(p)}><EditIcon /> Edit</button>}
+              {p.allowed_actions?.includes("project:delete") && <button type="button" className="btn btn-small btn-danger-text" onClick={() => remove(p)}><TrashIcon /> Delete</button>}
+            </div>
           </li>
         ))}
       </ul>
-      {ready && list.page < list.pages && (
+      {page < pages && (
         <div className="load-more">
-          <span className="muted">Showing {list.items.length} of {list.total}</span>
-          <Button loading={loadingMore} onClick={loadMore}>Load more</Button>
+          <span className="muted">Showing {projects.length} of {total}</span>
+          <button type="button" className="btn" onClick={loadMore}>Load more</button>
         </div>
       )}
 
       {editing && (
         <Modal title="Edit project" error={editError} onClose={() => setEditing(null)}>
-          <ProjectForm project={editing} onSubmit={updateProject} onCancel={() => setEditing(null)} />
+          <ProjectForm project={editing} onSubmit={update} onCancel={() => setEditing(null)} />
         </Modal>
       )}
-      {confirmDialog}
     </div>
   );
 }

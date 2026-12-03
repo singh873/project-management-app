@@ -9,15 +9,20 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// An expired or rejected token on any signed-in request ends the session and returns to the login
-// page. Login, register and logout handle their own 401s.
+// Login, register and logout handle their own 401s
 const OWN_401 = ["/auth/login", "/auth/register", "/auth/logout"];
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Pages show err.response?.data?.detail, so make it a plain string in every case
+    if (!error.response) error.response = { data: { detail: "Could not reach the server" } };
+    const detail = error.response.data?.detail;
+    if (Array.isArray(detail)) error.response.data.detail = detail.map((d) => `${d.loc?.at(-1) ?? ""}: ${d.msg}`).join("; ");
+
+    // An expired or rejected token ends the session and returns to the login page
     const url = error.config?.url ?? "";
-    if (error.response?.status === 401 && localStorage.getItem("token") && !OWN_401.some((path) => url.endsWith(path))) {
+    if (error.response.status === 401 && localStorage.getItem("token") && !OWN_401.some((path) => url.endsWith(path))) {
       localStorage.removeItem("token");
       window.location.assign("/login?expired=1");
     }
