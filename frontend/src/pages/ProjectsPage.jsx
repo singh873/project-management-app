@@ -6,30 +6,28 @@ import Modal from "../components/Modal";
 import ProjectForm from "../components/ProjectForm";
 import TrashIcon from "../components/TrashIcon";
 import { useToast } from "../components/toast-context";
-import { formatDateTime } from "../utils/dates";
+import { formatDateTime, formatDay } from "../utils/dates";
 import "../style/Projects.css";
 
 const PAGE_SIZE = 20;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// /projects: search and pages come from GET /projects. Changes also refresh the sidebar.
+// /projects: search and pages come from GET /projects. Any change, here or in the sidebar,
+// reloads the shared list in AppLayout, and this page reloads with it.
 export default function ProjectsPage() {
-  const { reloadProjects } = useOutletContext();
+  const { projects: sharedProjects, reloadProjects } = useOutletContext();
   const [projects, setProjects] = useState(null); // null while loading
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [search, setSearch] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(null);
-  const [editError, setEditError] = useState("");
+  const [modal, setModal] = useState(null); // "new" or the project being edited
+  const [modalError, setModalError] = useState("");
   const toast = useToast();
   const searching = Boolean(search.trim());
 
-  // Reload when the search changes (debounced) or after a change
+  // Reload when the search changes (debounced) or the shared list was reloaded after a change
   useEffect(() => {
     let ignore = false;
     const timer = setTimeout(() => {
@@ -47,12 +45,7 @@ export default function ProjectsPage() {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [search, reloadKey]);
-
-  const refresh = () => {
-    setReloadKey((k) => k + 1);
-    reloadProjects();
-  };
+  }, [search, sharedProjects]);
 
   const loadMore = () => {
     api.get("/projects", { params: { q: search.trim() || undefined, limit: PAGE_SIZE, page: page + 1 } })
@@ -63,44 +56,32 @@ export default function ProjectsPage() {
       .catch((err) => setError(err.response?.data?.detail || "Failed to load more projects"));
   };
 
-  const create = (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-    api.post("/projects", { name: name.trim(), description })
+  const save = (data) => {
+    const creating = modal === "new";
+    const request = creating ? api.post("/projects", data) : api.put(`/projects/${modal.id}`, data);
+    return request
       .then((res) => {
-        setName("");
-        setDescription("");
-        setSearch("");
-        toast(`Project "${res.data.name}" created`);
-        refresh();
+        setModal(null);
+        if (creating) setSearch("");
+        toast(creating ? `Project "${res.data.name}" created` : "Project updated");
+        reloadProjects();
       })
-      .catch((err) => setError(err.response?.data?.detail || "Failed to create project"))
-      .finally(() => setSaving(false));
+      .catch((err) => setModalError(err.response?.data?.detail || "Failed to save project"));
   };
-
-  const update = (data) =>
-    api.put(`/projects/${editing.id}`, data)
-      .then(() => {
-        setEditing(null);
-        toast("Project updated");
-        refresh();
-      })
-      .catch((err) => setEditError(err.response?.data?.detail || "Failed to update project"));
 
   const remove = (project) => {
     if (!window.confirm(`Delete "${project.name}" and all of its tasks? This cannot be undone.`)) return;
     api.delete(`/projects/${project.id}`)
       .then(() => {
         toast(`Project "${project.name}" deleted`);
-        refresh();
+        reloadProjects();
       })
       .catch((err) => setError(err.response?.data?.detail || "Failed to delete project"));
   };
 
-  const openEdit = (project) => {
-    setEditError("");
-    setEditing(project);
+  const openModal = (next) => {
+    setModalError("");
+    setModal(next);
   };
 
   return (
@@ -108,29 +89,29 @@ export default function ProjectsPage() {
       <div className="page-header">
         <h2>Projects</h2>
         {projects && <span className="muted">{searching ? `${total} matching` : `${total} ${total === 1 ? "project" : "projects"}`}</span>}
+        <button type="button" className="btn btn-primary page-header-action" onClick={() => openModal("new")}>Create project</button>
       </div>
       {error && <p className="banner banner-error">{error}</p>}
-
-      <form className="create-project" onSubmit={create}>
-        <input placeholder="New project name" maxLength={150} value={name} onChange={(e) => setName(e.target.value)} required />
-        <input placeholder="Description (optional)" maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Creating..." : "Create project"}</button>
-      </form>
 
       <div className="search-bar">
         <input type="search" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
       {projects === null && <p className="page-loading">Loading projects...</p>}
-      {projects?.length === 0 && <p className="empty">{searching ? "No matching projects" : "No projects yet. Create your first project above."}</p>}
+      {projects?.length === 0 && <p className="empty">{searching ? "No matching projects" : "No projects yet. Use \"Create project\" to add your first one."}</p>}
       <ul className="project-grid">
         {projects?.map((p) => (
           <li key={p.id} className="project-card">
+            <div className="task-top">
+              <span className={`badge badge-${p.priority.toLowerCase()}`}>{p.priority}</span>
+              {p.due_date && <span className="due">Due {formatDay(p.due_date)}</span>}
+            </div>
             <h3><Link to={`/projects/${p.id}`}>{p.name}</Link></h3>
             {p.description && <p className="project-desc">{p.description}</p>}
-            <p className="muted project-meta">Created {formatDateTime(p.created_at)}</p>
+            <p className="project-owner">Owner: {p.owner_name}</p>
+            <p className="muted project-meta">{plural(p.member_count, "member")} · {plural(p.task_count, "task")} · Created {formatDateTime(p.created_at)}</p>
             <div className="project-card-actions">
-              {p.allowed_actions?.includes("project:update") && <button type="button" className="btn btn-small" onClick={() => openEdit(p)}><EditIcon /> Edit</button>}
+              {p.allowed_actions?.includes("project:update") && <button type="button" className="btn btn-small" onClick={() => openModal(p)}><EditIcon /> Edit</button>}
               {p.allowed_actions?.includes("project:delete") && <button type="button" className="btn btn-small btn-danger-text" onClick={() => remove(p)}><TrashIcon /> Delete</button>}
             </div>
           </li>
@@ -143,9 +124,9 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {editing && (
-        <Modal title="Edit project" error={editError} onClose={() => setEditing(null)}>
-          <ProjectForm project={editing} onSubmit={update} onCancel={() => setEditing(null)} />
+      {modal && (
+        <Modal title={modal === "new" ? "New project" : "Edit project"} error={modalError} onClose={() => setModal(null)}>
+          <ProjectForm project={modal === "new" ? null : modal} onSubmit={save} onCancel={() => setModal(null)} />
         </Modal>
       )}
     </div>

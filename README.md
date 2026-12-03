@@ -262,7 +262,7 @@ A request passes through these layers in order:
 | Table | Columns |
 |---|---|
 | `users` | `id`, `name`, `email` (unique, case-insensitive), `hashed_password`, `role` (job-title label only), `created_at` |
-| `projects` | `id`, `name`, `description`, `owner_id` → users, `created_at`, `updated_at` |
+| `projects` | `id`, `name`, `description`, `priority`, `due_date` (DATE), `owner_id` → users, `created_at`, `updated_at` |
 | `project_members` | `project_id` → projects, `user_id` → users (composite primary key) |
 | `tasks` | `id`, `title`, `description`, `issue_type`, `status`, `priority`, `due_date` (DATE), `project_id` → projects, `assignee_id` → users, `created_by` → users, `created_at`, `updated_at` |
 
@@ -282,6 +282,7 @@ A request passes through these layers in order:
 | `0003_task_indexes_and_checks` | indexes and `CHECK` constraints on tasks |
 | `0004_email_ci_and_issue_type` | case-insensitive unique email, `CHECK` on `tasks.issue_type` |
 | `0005_due_date_as_date` | `tasks.due_date` from DATETIME to DATE, keeping existing values |
+| `0006_project_priority_and_due_date` | `projects.priority` (with a `CHECK`, default Medium) and `projects.due_date` |
 
 Migrations use Alembic's batch mode, because SQLite cannot alter columns in place.
 

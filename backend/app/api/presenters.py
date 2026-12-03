@@ -1,5 +1,9 @@
 """Turns models into API responses, adding the actions the current user is allowed to take."""
 from math import ceil
+from typing import Optional
+
+from sqlalchemy import func
+from sqlalchemy.orm import object_session
 
 from app.models.models import Project, Task, User
 from app.pbac.conditions import missing_for_completion
@@ -8,8 +12,20 @@ from app.schemas.project import ProjectResponse
 from app.schemas.task import MyTaskResponse, TaskResponse
 
 
-def project_out(user: User, project: Project) -> ProjectResponse:
-    return ProjectResponse.model_validate(project).model_copy(update={"allowed_actions": project_actions(user, project)})
+def project_out(user: User, project: Project, task_count: Optional[int] = None) -> ProjectResponse:
+    """task_count can be passed in when it was counted for many projects at once (the project list)."""
+    if task_count is None:
+        task_count = object_session(project).query(func.count(Task.id)).filter(Task.project_id == project.id).scalar()
+    # The owner is always a member, so the loaded member list usually has them already
+    owner = next((m for m in project.members if m.id == project.owner_id), None) or project.owner
+    return ProjectResponse.model_validate(project).model_copy(
+        update={
+            "owner_name": owner.name if owner else None,
+            "member_count": len(project.members),
+            "task_count": task_count,
+            "allowed_actions": project_actions(user, project),
+        }
+    )
 
 
 def task_out(user: User, task: Task) -> TaskResponse:

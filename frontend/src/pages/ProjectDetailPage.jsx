@@ -6,6 +6,7 @@ import ProjectForm from "../components/ProjectForm";
 import TaskCard from "../components/TaskCard";
 import TaskForm from "../components/TaskForm";
 import { useToast } from "../components/toast-context";
+import { formatDay } from "../utils/dates";
 
 const STATUSES = ["Todo", "In Progress", "Completed"];
 const PAGE_SIZE = 50;
@@ -198,6 +199,10 @@ export default function ProjectDetailPage({ id }) {
         <div className="project-info">
           <h2>{shown.name} — Tasks</h2>
           {shown.description && <p className="muted">{shown.description}</p>}
+          <div className="task-top">
+            <span className={`badge badge-${shown.priority.toLowerCase()}`}>{shown.priority} priority</span>
+            {shown.due_date && <span className="due">Due {formatDay(shown.due_date)}</span>}
+          </div>
         </div>
         <div className="project-header-actions">
           {can("project:update") && <button type="button" className="btn" onClick={() => openModal("project")}>Edit project</button>}

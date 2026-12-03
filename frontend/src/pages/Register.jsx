@@ -12,6 +12,7 @@ export default function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -20,6 +21,7 @@ export default function Register() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (password !== confirm) return setError("Passwords do not match");
     setSaving(true);
     api.post("/auth/register", { name: name.trim(), email, password, role: role || null })
       .then(() => {
@@ -44,6 +46,7 @@ export default function Register() {
           <input type="text" placeholder="Name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
           <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <input type="password" placeholder="Password (at least 8 characters)" minLength={8} maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input type="password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="">Role (optional)</option>
             {ROLES.map((r) => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}

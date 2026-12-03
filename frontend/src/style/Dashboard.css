@@ -49,7 +49,7 @@
 
 .dashboard .sidebar-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .dashboard .sidebar-heading a { color: var(--primary-text); font-size: 13px; }
-.dashboard .sidebar-create { align-items: flex-start; margin-bottom: 10px; }
+.dashboard .sidebar-create { width: 100%; margin-bottom: 10px; }
 .dashboard .sidebar-search { width: 100%; }
 .dashboard .sidebar .empty { margin-top: 10px; }
 .dashboard .sidebar-more { margin-top: 10px; font-size: 13px; }
@@ -116,6 +116,7 @@
 
 .dashboard .project-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .dashboard .project-info p { margin-top: 4px; white-space: pre-line; }
+.dashboard .project-info .task-top { justify-content: flex-start; gap: 10px; margin-top: 6px; }
 .dashboard .project-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* --- Overview --- */

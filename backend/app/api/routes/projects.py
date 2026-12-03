@@ -3,6 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.helpers import find_user_by_email, get_project_or_404, visible_projects
@@ -10,7 +11,7 @@ from app.api.params import DbId, PageNumber, PageSize, Search
 from app.api.presenters import page_of, project_out
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.models import Project, User
+from app.models.models import Project, Task, User
 from app.pbac.engine import authorize
 from app.schemas.common import MessageResponse, Page
 from app.schemas.project import MemberAdd, ProjectCreate, ProjectResponse, ProjectUpdate
@@ -22,7 +23,7 @@ router = APIRouter(prefix="/projects", tags=["Projects"])
 @router.post("", response_model=ProjectResponse)
 def create_project(data: ProjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     authorize(user, "project:create")
-    project = Project(name=data.name, description=data.description, owner_id=user.id)
+    project = Project(**data.model_dump(), owner_id=user.id)
     project.members.append(user)  # the owner is always a member
     db.add(project)
     db.commit()
@@ -40,7 +41,14 @@ def list_projects(
     """Projects the user may view, oldest first. Search matches name and description."""
     projects = visible_projects(db, user, q)
     shown = projects[(page - 1) * limit: page * limit]
-    return page_of([project_out(user, p) for p in shown], len(projects), page, limit)
+    # Task counts for the whole page in one query, not one per project
+    counts = dict(
+        db.query(Task.project_id, func.count(Task.id))
+        .filter(Task.project_id.in_([p.id for p in shown]))
+        .group_by(Task.project_id)
+        .all()
+    )
+    return page_of([project_out(user, p, counts.get(p.id, 0)) for p in shown], len(projects), page, limit)
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)

@@ -1,8 +1,10 @@
+from datetime import date
 from typing import Annotated, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.schemas.common import LongText, NonBlank, UtcDateTime
+from app.schemas.task import TaskPriority
 
 ProjectName = NonBlank(150)
 
@@ -10,12 +12,16 @@ ProjectName = NonBlank(150)
 class ProjectCreate(BaseModel):
     name: ProjectName
     description: Optional[LongText] = ""
+    priority: TaskPriority = "Medium"
+    due_date: Optional[date] = None
 
 
 # In the update schemas, "X = None" means the field may be omitted but not sent as null
 class ProjectUpdate(BaseModel):
     name: ProjectName = None
     description: Optional[LongText] = None
+    priority: TaskPriority = None
+    due_date: Optional[date] = None
 
 
 class ProjectResponse(BaseModel):
@@ -24,9 +30,14 @@ class ProjectResponse(BaseModel):
     id: int
     name: str
     description: Optional[str]
+    priority: str = "Medium"
+    due_date: Optional[date] = None
     owner_id: int
     created_at: Optional[UtcDateTime] = None
     updated_at: Optional[UtcDateTime] = None
+    owner_name: Optional[str] = None
+    member_count: int = 0
+    task_count: int = 0
     # Actions the current user may take, from the PBAC engine
     allowed_actions: List[str] = []
 

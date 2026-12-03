@@ -1,15 +1,5 @@
 /* Projects page only (/projects). Theme colors and shared controls are in App.css. */
-.dashboard .create-project {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
-  align-items: start;
-  gap: 10px;
-  margin-bottom: 18px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-}
+.dashboard .page-header-action { margin-left: auto; }
 
 .dashboard .project-grid {
   display: grid;
@@ -43,9 +33,6 @@
   -webkit-line-clamp: 3;
 }
 
+.dashboard .project-owner { font-size: 13px; font-weight: 500; }
 .dashboard .project-meta { font-size: 13px; }
 .dashboard .project-card-actions { display: flex; gap: 8px; margin-top: auto; }
-
-@media (max-width: 720px) {
-  .dashboard .create-project { grid-template-columns: minmax(0, 1fr); }
-}

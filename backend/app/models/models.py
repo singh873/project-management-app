@@ -48,10 +48,13 @@ Index("ix_users_email_lower", func.lower(User.email), unique=True)
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (CheckConstraint(_in("priority", TASK_PRIORITIES), name="ck_projects_priority"),)
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(150), nullable=False)
     description = Column(Text, nullable=True)
+    priority = Column(String(20), default="Medium", server_default="Medium", nullable=False)
+    due_date = Column(Date, nullable=True)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     created_at = Column(DateTime, default=get_utc_now)
     updated_at = Column(DateTime, default=get_utc_now, onupdate=get_utc_now)

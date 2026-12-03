@@ -580,3 +580,35 @@ def test_unexpected_errors_become_a_json_500(api, client, monkeypatch):
     res = client.get("/api/dashboard/stats", headers=alice["headers"])
     assert res.status_code == 500
     assert res.json() == {"detail": "Internal server error"}  # no traceback leaks to the client
+
+
+def test_project_shows_owner_name_member_count_and_task_count(api, client):
+    owner, member = api.user(name="Olivia"), api.user()
+    project = api.project(owner, members=[member])
+    api.task(owner, project["id"])
+    api.task(member, project["id"])
+    api.project(owner, name="Empty")
+
+    listed = client.get("/api/projects", headers=owner["headers"]).json()["items"]
+    counts = {p["name"]: (p["owner_name"], p["member_count"], p["task_count"]) for p in listed}
+    assert counts == {"Project": ("Olivia", 2, 2), "Empty": ("Olivia", 1, 0)}
+
+    single = client.get(f"/api/projects/{project['id']}", headers=member["headers"]).json()
+    assert (single["owner_name"], single["member_count"], single["task_count"]) == ("Olivia", 2, 2)
+
+
+def test_project_priority_and_due_date(api, client):
+    owner = api.user()
+    plain = api.project(owner)
+    assert (plain["priority"], plain["due_date"]) == ("Medium", None)
+
+    res = client.post("/api/projects", json={"name": "Launch", "priority": "High", "due_date": "2027-01-15"}, headers=owner["headers"])
+    assert res.status_code == 201
+    assert (res.json()["priority"], res.json()["due_date"]) == ("High", "2027-01-15")
+
+    pid = res.json()["id"]
+    updated = client.put(f"/api/projects/{pid}", json={"priority": "Low", "due_date": None}, headers=owner["headers"]).json()
+    assert (updated["priority"], updated["due_date"]) == ("Low", None)
+
+    bad = client.post("/api/projects", json={"name": "X", "priority": "Urgent"}, headers=owner["headers"])
+    assert bad.status_code == 422
