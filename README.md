@@ -4,8 +4,26 @@ A Jira/Trello-style project and task tracker built for the Full Stack Engineer a
 
 **Stack:** FastAPI · SQLAlchemy 2 · Alembic · SQLite · JWT · React 19 · Vite · React Router · Axios · pytest
 
+## Live demo
+
+| | Link |
+|---|---|
+| App | https://project-management-app-brown-nine.vercel.app |
+| API docs (Swagger) | https://project-management-app-qyz9.onrender.com/docs |
+
+Register an account to try it.
+
+**Hosting:**
+- The frontend is on Vercel. It is built from `frontend/`, with `VITE_API_URL` pointing at the API.
+- The API is a Docker web service on Render. It is built from `backend/`, with `CORS_ORIGINS` set to the Vercel address.
+
+**Limits of the free plans:**
+- **Cold start:** the API sleeps after 15 minutes without traffic, so the first request can take about a minute.
+- **Data resets:** the SQLite database lives inside the container, so data is reset whenever the service restarts or is redeployed.
+
 ## Contents
 
+- [Live demo](#live-demo)
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
@@ -47,17 +65,27 @@ A Jira/Trello-style project and task tracker built for the Full Stack Engineer a
 
 ## Quick start
 
-There are two ways to run the app: with Docker (one command, nothing else to install), or locally for development.
+There are two ways to run the app: with Docker (one command, nothing else to install), or locally for development. Both start from a copy of the repository:
+
+```bash
+git clone https://github.com/singh873/project-management-app.git
+cd project-management-app
+```
 
 ### Run with Docker
 
-**Requirements:** Docker with Docker Compose v2.24 or newer (Docker Desktop on Windows and macOS).
+**Requirements:**
+- Git.
+- Docker with Docker Compose v2.24 or newer. On Windows and macOS, install Docker Desktop and start it ("Engine running"). Open a new terminal after installing, so the `docker` command is found.
+
+From the `project-management-app` folder (the one that contains `docker-compose.yml`):
 
 ```bash
 docker compose up --build
 ```
 
-That is the only command needed: no `.env` file has to be created first.
+- The first build takes a few minutes. The app is ready when the log shows `Application startup complete`.
+- That is the only command needed: no `.env` file has to be created first.
 - **Default settings:** Compose reads them from `backend/.env.example`, so the app runs straight after cloning.
 - **Admin account:** you can log in with `admin@example.com` / `change-me-admin-password`.
 - **Beyond a local demo:** create `backend/.env` with your own `SECRET_KEY` and admin password. Its values override the example file.
@@ -336,6 +364,12 @@ The FastAPI server documents itself:
 - **Swagger UI:** http://localhost:8000/docs, where you can try requests. Click **Authorize** and paste a token from `/api/auth/login`.
 - **OpenAPI schema:** http://localhost:8000/openapi.json
 - **ReDoc:** http://localhost:8000/redoc
+
+The deployed API serves the same pages (see [Live demo](#live-demo)). The first request after a quiet period can take about a minute while the free instance wakes up.
+
+- **Swagger UI:** https://project-management-app-qyz9.onrender.com/docs
+- **OpenAPI schema:** https://project-management-app-qyz9.onrender.com/openapi.json
+- **ReDoc:** https://project-management-app-qyz9.onrender.com/redoc
 
 ### Conventions
 
