@@ -44,6 +44,8 @@ Register an account to try it.
 
 **Projects and members**
 - Create, view, update and delete projects. The creator becomes the owner and its first member.
+- Each project has a name, description, priority (Low / Medium / High) and an optional due date. Projects are created and edited in a pop-up form.
+- Project cards show the priority, due date, owner, number of members and number of tasks.
 - Add members by email or by user ID, and remove them. A removed member's tasks in that project become unassigned.
 - Project list with server-side search (name and description) and pagination.
 
@@ -58,7 +60,7 @@ Register an account to try it.
 
 **Pages and UX**
 - Pages: Login, Register, Dashboard (`/`), Project Listing (`/projects`), Project Details (`/projects/:id`) and Task Details (`/tasks/:id`).
-- Form validation on the client, mirrored by the API.
+- Form validation on the client, mirrored by the API. Registration asks for the password twice.
 - Loading states, empty states, error banners, success toasts and confirmation before deletes.
 - Responsive layout with a projects sidebar on the left.
 - Buttons for actions you are not allowed to take are hidden. The API tells the UI what you may do (`allowed_actions`).
@@ -210,7 +212,7 @@ project-management-app/
 │   │   ├── models/            # SQLAlchemy models
 │   │   ├── schemas/           # Pydantic request/response schemas and validation
 │   │   └── core/              # config, database, security (JWT, hashing), admin setup, exceptions, logging, migrations
-│   ├── migrations/versions/   # Alembic migrations 0001 to 0005
+│   ├── migrations/versions/   # Alembic migrations 0001 to 0006
 │   ├── tests/                 # pytest: test_unit.py, test_api.py, conftest.py
 │   ├── requirements.txt
 │   └── Dockerfile             # Python image; runs migrations, then Uvicorn
@@ -448,7 +450,7 @@ cd backend
 python -m pytest -v
 ```
 
-The suite has 159 tests and takes about 25 seconds.
+The suite has 161 tests and takes about 25 seconds.
 
 **Isolation from your data:** the tests never touch `backend/app.db`.
 - `tests/conftest.py` points the app at a temporary SQLite file before the app is imported.
@@ -466,7 +468,7 @@ The suite has 159 tests and takes about 25 seconds.
   - Email normalization and search escaping.
 - **`tests/test_api.py`:** through FastAPI's `TestClient`.
   - **Auth:** case-insensitive emails, duplicate email 400, validation 422, expired, invalid and revoked tokens 401.
-  - **Projects:** CRUD, pagination and search.
+  - **Projects:** CRUD, priority and due date, owner name and member/task counts, pagination and search.
   - **Members:** add by email or ID, remove.
   - **Tasks:** CRUD, search, filters, pagination, the `due_date` format in the API and in the database, the completion rule.
   - **Dashboard statistics.**
