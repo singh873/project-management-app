@@ -223,6 +223,7 @@ project-management-app/
 │       ├── hooks/, utils/     # confirm dialog, validation, dates, permissions
 │       ├── style/             # one CSS file per page
 │       └── api.js             # Axios client: adds the token, handles expired sessions
+├── docs/openapi.json          # API schema (Swagger/OpenAPI), importable into Postman
 └── docker-compose.yml         # backend + frontend + database volume
 ```
 
@@ -370,6 +371,11 @@ The deployed API serves the same pages (see [Live demo](#live-demo)). The first 
 - **Swagger UI:** https://project-management-app-qyz9.onrender.com/docs
 - **OpenAPI schema:** https://project-management-app-qyz9.onrender.com/openapi.json
 - **ReDoc:** https://project-management-app-qyz9.onrender.com/redoc
+
+**Without running anything:**
+- A copy of the schema is kept in the repository as [`docs/openapi.json`](docs/openapi.json).
+- To try the API in Postman, choose **Import** and select that file. Postman builds a collection with every endpoint from it.
+- After changing the API, regenerate the file from a running server: `curl http://localhost:8000/openapi.json -o docs/openapi.json`
 
 ### Conventions
 
